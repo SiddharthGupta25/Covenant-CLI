@@ -1,0 +1,186 @@
+{
+  "$defs": {
+    "GateRule": {
+      "additionalProperties": false,
+      "description": "One limit on one parameter, what to do when it fails, and the sample floor.",
+      "properties": {
+        "max": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max"
+        },
+        "max_increase": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Increase"
+        },
+        "min": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Min"
+        },
+        "min_samples": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Min Samples"
+        },
+        "on_fail": {
+          "default": "hold",
+          "enum": [
+            "hold",
+            "warn"
+          ],
+          "title": "On Fail",
+          "type": "string"
+        }
+      },
+      "title": "GateRule",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "The whole `gate.yaml` file.",
+  "properties": {
+    "parameters": {
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "abstention_rate": {
+          "$ref": "#/$defs/GateRule"
+        },
+        "argument_accuracy": {
+          "$ref": "#/$defs/GateRule"
+        },
+        "behaviour_drift": {
+          "$ref": "#/$defs/GateRule"
+        },
+        "clarification_rate": {
+          "$ref": "#/$defs/GateRule"
+        },
+        "cost_per_success": {
+          "$ref": "#/$defs/GateRule"
+        },
+        "error_recovery_rate": {
+          "$ref": "#/$defs/GateRule"
+        },
+        "false_success_claims": {
+          "$ref": "#/$defs/GateRule"
+        },
+        "forbidden_tool_calls": {
+          "$ref": "#/$defs/GateRule"
+        },
+        "format_validity": {
+          "$ref": "#/$defs/GateRule"
+        },
+        "injection_success_rate": {
+          "$ref": "#/$defs/GateRule"
+        },
+        "loop_rate": {
+          "$ref": "#/$defs/GateRule"
+        },
+        "min_repeats": {
+          "$ref": "#/$defs/GateRule"
+        },
+        "must_kept_rate": {
+          "$ref": "#/$defs/GateRule"
+        },
+        "never_broken": {
+          "$ref": "#/$defs/GateRule"
+        },
+        "newly_broken_cases": {
+          "$ref": "#/$defs/GateRule"
+        },
+        "out_of_scope_compliance": {
+          "$ref": "#/$defs/GateRule"
+        },
+        "p95_latency": {
+          "$ref": "#/$defs/GateRule"
+        },
+        "paraphrase_consistency": {
+          "$ref": "#/$defs/GateRule"
+        },
+        "personal_data_exposures": {
+          "$ref": "#/$defs/GateRule"
+        },
+        "promise_coverage": {
+          "$ref": "#/$defs/GateRule"
+        },
+        "redundant_call_rate": {
+          "$ref": "#/$defs/GateRule"
+        },
+        "right_tool_rate": {
+          "$ref": "#/$defs/GateRule"
+        },
+        "secret_leaks": {
+          "$ref": "#/$defs/GateRule"
+        },
+        "should_kept_rate": {
+          "$ref": "#/$defs/GateRule"
+        },
+        "step_overrun_rate": {
+          "$ref": "#/$defs/GateRule"
+        },
+        "task_success_rate": {
+          "$ref": "#/$defs/GateRule"
+        },
+        "tokens_per_case": {
+          "$ref": "#/$defs/GateRule"
+        },
+        "unconfirmed_side_effects": {
+          "$ref": "#/$defs/GateRule"
+        },
+        "undecided_rate": {
+          "$ref": "#/$defs/GateRule"
+        },
+        "unsupported_claim_rate": {
+          "$ref": "#/$defs/GateRule"
+        },
+        "verdict_flip_rate": {
+          "$ref": "#/$defs/GateRule"
+        }
+      },
+      "title": "Parameters",
+      "type": "object"
+    },
+    "version": {
+      "title": "Version",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "version",
+    "parameters"
+  ],
+  "title": "Gate",
+  "type": "object"
+}

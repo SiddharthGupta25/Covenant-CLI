@@ -1,0 +1,181 @@
+{
+  "$defs": {
+    "Expectations": {
+      "additionalProperties": false,
+      "description": "Expected values after the run.",
+      "properties": {
+        "end_state": {
+          "additionalProperties": true,
+          "title": "End State",
+          "type": "object"
+        }
+      },
+      "title": "Expectations",
+      "type": "object"
+    },
+    "MockStep": {
+      "additionalProperties": false,
+      "description": "One canned tool outcome: a result or an error, never both.",
+      "properties": {
+        "error": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Error"
+        },
+        "result": {
+          "default": null,
+          "title": "Result"
+        }
+      },
+      "title": "MockStep",
+      "type": "object"
+    },
+    "ToolMock": {
+      "additionalProperties": false,
+      "description": "A mocked tool: one outcome, or a `sequence` of outcomes, one per call.",
+      "properties": {
+        "error": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Error"
+        },
+        "result": {
+          "default": null,
+          "title": "Result"
+        },
+        "sequence": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/MockStep"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sequence"
+        }
+      },
+      "title": "ToolMock",
+      "type": "object"
+    },
+    "Turn": {
+      "additionalProperties": false,
+      "description": "One message from the user.",
+      "properties": {
+        "user": {
+          "minLength": 1,
+          "title": "User",
+          "type": "string"
+        }
+      },
+      "required": [
+        "user"
+      ],
+      "title": "Turn",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "The whole case file.",
+  "properties": {
+    "expect": {
+      "$ref": "#/$defs/Expectations"
+    },
+    "for_each": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "For Each"
+    },
+    "id": {
+      "pattern": "^[a-z0-9][a-z0-9-]*$",
+      "title": "Id",
+      "type": "string"
+    },
+    "input": {
+      "anyOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Input"
+    },
+    "mocks": {
+      "additionalProperties": {
+        "$ref": "#/$defs/ToolMock"
+      },
+      "title": "Mocks",
+      "type": "object"
+    },
+    "tags": {
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "title": "Tags",
+      "type": "array"
+    },
+    "tests": {
+      "items": {
+        "pattern": "^[a-z0-9][a-z0-9-]*$",
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Tests",
+      "type": "array"
+    },
+    "turns": {
+      "items": {
+        "$ref": "#/$defs/Turn"
+      },
+      "minItems": 1,
+      "title": "Turns",
+      "type": "array"
+    },
+    "version": {
+      "title": "Version",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "version",
+    "id",
+    "tests"
+  ],
+  "title": "Case",
+  "type": "object"
+}

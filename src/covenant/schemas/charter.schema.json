@@ -1,0 +1,85 @@
+{
+  "$defs": {
+    "CheckSpec": {
+      "additionalProperties": true,
+      "description": "One check: its `type` plus whatever parameters that type takes.",
+      "properties": {
+        "type": {
+          "minLength": 1,
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "title": "CheckSpec",
+      "type": "object"
+    },
+    "Promise": {
+      "additionalProperties": false,
+      "description": "A promise with a stable ID, a kind and the check that decides it.",
+      "properties": {
+        "check": {
+          "$ref": "#/$defs/CheckSpec"
+        },
+        "id": {
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "must",
+            "must_never",
+            "should"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "text": {
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "text",
+        "check"
+      ],
+      "title": "Promise",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "The whole `charter.yaml` file.",
+  "properties": {
+    "agent": {
+      "minLength": 1,
+      "title": "Agent",
+      "type": "string"
+    },
+    "promises": {
+      "items": {
+        "$ref": "#/$defs/Promise"
+      },
+      "minItems": 1,
+      "title": "Promises",
+      "type": "array"
+    },
+    "version": {
+      "title": "Version",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "version",
+    "agent",
+    "promises"
+  ],
+  "title": "Charter",
+  "type": "object"
+}
