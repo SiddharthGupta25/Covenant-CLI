@@ -243,3 +243,17 @@ def test_load_yaml_text_modest_merge_chain_is_allowed() -> None:
     loaded = load_yaml_text(_merge_chain(depth=3), FILE)
 
     assert loaded.data["m3"] == {"k": 1}
+
+
+def test_load_yaml_text_explicitly_tagged_merge_key_counts_toward_cap() -> None:
+    text = _merge_chain(depth=30).replace("<<:", "!!merge x:")
+
+    errors = _errors(text)
+
+    assert "merges expand to" in errors[0].message
+
+
+def test_load_yaml_text_quoted_merge_text_is_an_ordinary_key() -> None:
+    loaded = load_yaml_text('a: &a {x: 1}\nb:\n  "<<": 5\n', FILE)
+
+    assert loaded.data["b"] == {"<<": 5}

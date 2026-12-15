@@ -28,7 +28,7 @@ _ALLOWED_TAGS = frozenset(
     _YAML_NS + name
     for name in ("str", "int", "float", "bool", "null", "map", "seq", "merge", "timestamp")
 )
-_MERGE_KEY = "<<"
+_MERGE_TAG = _YAML_NS + "merge"  # what ruamel treats as a merge key, whatever its text
 # ruamel flattens merge sources into one pair list before de-duplicating, so
 # merges of merges can multiply. Cap the flattened pair count per mapping.
 MAX_MERGED_PAIRS = 10_000
@@ -153,7 +153,7 @@ class _Walker:
                 self._problem(key, path, "mapping keys must be plain scalars")
                 continue
             name = str(key.value)
-            if name == _MERGE_KEY and key.tag == _YAML_NS + "merge":
+            if key.tag == _MERGE_TAG:
                 sources = value.value if isinstance(value, SequenceNode) else [value]
                 for source in sources:
                     self.walk(source, path, via_merge=True)
