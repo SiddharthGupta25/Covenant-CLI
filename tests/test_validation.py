@@ -111,3 +111,15 @@ def test_validate_model_error_exit_code_is_usage_error() -> None:
         validate_model(loaded, _Charter, {1})
 
     assert info.value.exit_code == 3
+
+
+def test_validate_model_value_error_message_drops_pydantic_prefix() -> None:
+    error = _errors("version: 1\nlow: 5\nhigh: 1\n", _Pair)[0]
+
+    assert error.message == "low must not exceed high"
+
+
+def test_validate_model_non_value_error_message_is_left_alone() -> None:
+    error = _errors("version: 1\nlow: x\nhigh: 1\n", _Pair)[0]
+
+    assert error.message.startswith("Input should be a valid integer")

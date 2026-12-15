@@ -18,6 +18,7 @@ from covenant.core.yaml_loader import FieldPath, LoadedYaml
 
 ModelT = TypeVar("ModelT", bound=BaseModel)
 
+_VALUE_ERROR_PREFIX = "Value error, "
 _GENERIC_FIX = "Change the value to match the documented format for this field."
 
 
@@ -42,6 +43,14 @@ def _fix_for(error: ErrorDetails, path: FieldPath) -> str:
     return _GENERIC_FIX
 
 
+def _message_for(error: ErrorDetails) -> str:
+    """Drop Pydantic's "Value error, " prefix from messages our validators wrote."""
+    message = error["msg"]
+    if error["type"] == "value_error":
+        return message.removeprefix(_VALUE_ERROR_PREFIX)
+    return message
+
+
 def map_validation_error(loaded: LoadedYaml, exc: ValidationError) -> list[LocatedError]:
     """Turn each Pydantic error into a located one.
 
@@ -50,7 +59,7 @@ def map_validation_error(loaded: LoadedYaml, exc: ValidationError) -> list[Locat
     located: list[LocatedError] = []
     for error in exc.errors(include_url=False):
         path = _field_path(error["loc"])
-        located.append(loaded.error(path, error["msg"], _fix_for(error, path)))
+        located.append(loaded.error(path, _message_for(error), _fix_for(error, path)))
     return located
 
 
