@@ -16,8 +16,8 @@ from typing import Any
 from ruamel.yaml import YAML
 from ruamel.yaml.error import YAMLError
 
-from vowlatch.services.doctor import Check, CheckResult, Status
-from vowlatch.services.init_templates import STATE_DIR
+from covenant.services.doctor import Check, CheckResult, Status
+from covenant.services.init_templates import STATE_DIR
 
 MIN_PYTHON = (3, 11)
 PLACEHOLDER_MODULE = "my_agent"
@@ -55,7 +55,7 @@ def check_python_version(version: tuple[int, ...] | None = None) -> CheckResult:
         "python_version",
         Status.FAIL,
         f"Python {shown} is too old",
-        f"Install Python {need} or newer and reinstall vowlatch with it.",
+        f"Install Python {need} or newer and reinstall covenant-cli with it.",
     )
 
 

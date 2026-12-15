@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import PurePath
 
-from vowlatch.services.init_templates import STATE_DIR, TEMPLATES
+from covenant.services.init_templates import STATE_DIR, TEMPLATES
 
 
 class Action(StrEnum):

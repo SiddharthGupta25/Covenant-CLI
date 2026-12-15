@@ -7,9 +7,9 @@ from pathlib import Path
 
 import pytest
 
-from vowlatch.cli import app as app_module
-from vowlatch.core.exit_codes import ExitCode
-from vowlatch.services.init_writer import init_project
+from covenant.cli import app as app_module
+from covenant.core.exit_codes import ExitCode
+from covenant.services.init_writer import init_project
 
 
 def _doctor(capsys: pytest.CaptureFixture[str], *args: str) -> tuple[int, str, str]:

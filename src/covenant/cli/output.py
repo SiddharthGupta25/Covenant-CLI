@@ -15,9 +15,9 @@ from rich.table import Table
 from rich.text import Text
 from ruamel.yaml import YAML
 
-from vowlatch import __version__
-from vowlatch.cli.animation import Sleep, play
-from vowlatch.cli.theme import (
+from covenant import __version__
+from covenant.cli.animation import Sleep, play
+from covenant.cli.theme import (
     ACCENT,
     BROKEN,
     MUTED,

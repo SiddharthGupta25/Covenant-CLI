@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-STATE_DIR = ".vowlatch"
+STATE_DIR = ".covenant"
 
 _VOW_YAML = """\
 version: 1
@@ -50,8 +50,8 @@ turns:
 """
 
 _GITIGNORE = """\
-# Vowlatch: the state folder (traces, imported data, pins, trials, stamps) stays local
-.vowlatch/
+# Covenant: the state folder (traces, imported data, pins, trials, stamps) stays local
+.covenant/
 """
 
 # Relative POSIX path -> file content. Order is the order files are reported.

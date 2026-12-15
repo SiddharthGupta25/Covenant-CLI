@@ -1,10 +1,10 @@
-"""Unit tests for vowlatch.cli.theme."""
+"""Unit tests for covenant.cli.theme."""
 
 from __future__ import annotations
 
 import pytest
 
-from vowlatch.cli.theme import (
+from covenant.cli.theme import (
     ACCENT,
     SPINNER_FRAMES,
     banner,

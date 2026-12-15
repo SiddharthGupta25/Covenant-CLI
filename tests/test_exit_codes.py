@@ -1,10 +1,10 @@
-"""Unit tests for vowlatch.core.exit_codes."""
+"""Unit tests for covenant.core.exit_codes."""
 
 from __future__ import annotations
 
 import pytest
 
-from vowlatch.core.exit_codes import (
+from covenant.core.exit_codes import (
     EnvironmentFailure,
     ExitCode,
     UsageError,

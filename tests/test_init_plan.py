@@ -7,8 +7,8 @@ from pathlib import PurePosixPath
 import pytest
 from ruamel.yaml import YAML
 
-from vowlatch.services.init_plan import Action, EntryKind, plan_init
-from vowlatch.services.init_templates import STATE_DIR, TEMPLATES
+from covenant.services.init_plan import Action, EntryKind, plan_init
+from covenant.services.init_templates import STATE_DIR, TEMPLATES
 
 ROOT = PurePosixPath("/proj")
 ALL_FILES = {

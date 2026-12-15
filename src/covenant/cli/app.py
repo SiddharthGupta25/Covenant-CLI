@@ -6,14 +6,14 @@ import sys
 
 import typer
 
-from vowlatch import __version__
-from vowlatch.cli.doctor_cmd import register as register_doctor
-from vowlatch.cli.help import VowGroup
-from vowlatch.cli.init_cmd import register as register_init
-from vowlatch.cli.options import NoColorOpt, OutputOpt, QuietOpt, VerboseOpt, apply_shared
-from vowlatch.cli.output import OutputFormat, Printer, Settings
-from vowlatch.cli.theme import TAGLINE
-from vowlatch.core.exit_codes import ExitCode, VowError
+from covenant import __version__
+from covenant.cli.doctor_cmd import register as register_doctor
+from covenant.cli.help import VowGroup
+from covenant.cli.init_cmd import register as register_init
+from covenant.cli.options import NoColorOpt, OutputOpt, QuietOpt, VerboseOpt, apply_shared
+from covenant.cli.output import OutputFormat, Printer, Settings
+from covenant.cli.theme import TAGLINE
+from covenant.core.exit_codes import ExitCode, VowError
 
 _PARSER_USAGE_STATUS = 2
 

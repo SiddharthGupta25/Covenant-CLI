@@ -1,4 +1,4 @@
-"""Unit tests for vowlatch.services.init_writer using real temp directories."""
+"""Unit tests for covenant.services.init_writer using real temp directories."""
 
 from __future__ import annotations
 
@@ -7,10 +7,10 @@ from pathlib import Path
 
 import pytest
 
-from vowlatch.core.exit_codes import EnvironmentFailure
-from vowlatch.services.init_plan import Action
-from vowlatch.services.init_templates import STATE_DIR, TEMPLATES
-from vowlatch.services.init_writer import existing_paths, init_project
+from covenant.core.exit_codes import EnvironmentFailure
+from covenant.services.init_plan import Action
+from covenant.services.init_templates import STATE_DIR, TEMPLATES
+from covenant.services.init_writer import existing_paths, init_project
 
 
 def _actions(root: Path) -> dict[str, Action]:

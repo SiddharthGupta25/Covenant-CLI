@@ -127,11 +127,11 @@ That makes CI one step:
 ## Try it: `vow init` and `vow doctor`
 
 ```
-vow init my-agent        # writes vow.yaml, charter.yaml, gate.yaml, cases/example.yaml, .gitignore, .vowlatch/
+vow init my-agent        # writes vow.yaml, charter.yaml, gate.yaml, cases/example.yaml, .gitignore, .covenant/
 vow init my-agent -o json   # lists created and skipped paths
 ```
 
-Running it again is safe: existing files are skipped and never overwritten. The generated `.gitignore` keeps the `.vowlatch/` state folder out of Git.
+Running it again is safe: existing files are skipped and never overwritten. The generated `.gitignore` keeps the `.covenant/` state folder out of Git.
 
 ```
 vow doctor my-agent         # checks Python, files, versions, adapter target, writable state

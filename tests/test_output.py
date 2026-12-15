@@ -1,4 +1,4 @@
-"""Unit tests for vowlatch.cli.output."""
+"""Unit tests for covenant.cli.output."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import json
 
 import pytest
 
-from vowlatch.cli.output import OutputFormat, Printer, Settings
+from covenant.cli.output import OutputFormat, Printer, Settings
 
 
 @pytest.fixture(autouse=True)

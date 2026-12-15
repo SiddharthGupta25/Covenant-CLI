@@ -6,5 +6,5 @@ __pycache__/
 .ruff_cache/
 .pytest_cache/
 
-# Vowlatch state folder (pins, trials, stamps, traces) is local only
-.vowlatch/
+# Covenant state folder (pins, trials, stamps, traces) is local only
+.covenant/

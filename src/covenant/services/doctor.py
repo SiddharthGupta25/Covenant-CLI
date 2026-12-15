@@ -6,7 +6,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from enum import StrEnum
 
-from vowlatch.core.exit_codes import ExitCode
+from covenant.core.exit_codes import ExitCode
 
 
 class Status(StrEnum):

@@ -42,7 +42,7 @@ This directory is **pre-implementation**. It is not a git repository yet and has
 
 - `docs/requirements.md`: the working spec, distilled from BRD v0.7. Read only the part your task needs.
 - `docs/examples.md`: intended YAML and Python file formats (`vow.yaml`, charter, case, gate, pin, trial, stamp). The published schemas will fix them. Parts of this file are duplicated, so check both copies before editing one.
-- `docs/Vowlatch_BRD_v0.7.pdf` and `docs/Vowlatch_Brochure.pdf`: generated outputs.
+- `docs/Covenant_BRD_v0.7.pdf` and `docs/Vowlatch_Brochure.pdf`: generated outputs.
 - `docs/build_brd.py` and `docs/build_brochure.py`: reportlab scripts that generate those PDFs.
 
 ## What is being built

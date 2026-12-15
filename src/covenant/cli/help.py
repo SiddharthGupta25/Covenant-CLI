@@ -10,8 +10,8 @@ from rich.table import Table
 from rich.text import Text
 from typer.core import TyperCommand, TyperGroup
 
-from vowlatch import __version__
-from vowlatch.cli.theme import ACCENT, MUTED, logo_header
+from covenant import __version__
+from covenant.cli.theme import ACCENT, MUTED, logo_header
 
 _INDENT = 2
 
@@ -78,7 +78,7 @@ def render_help(command: Any, ctx: Any, console: Console | None = None) -> None:
 
 
 class _VowHelpMixin:
-    """Replaces Typer's boxed help with the VowLatch layout."""
+    """Replaces Typer's boxed help with the Covenant layout."""
 
     def format_help(self, ctx: Any, formatter: Any) -> None:
         del formatter
@@ -86,8 +86,8 @@ class _VowHelpMixin:
 
 
 class VowGroup(_VowHelpMixin, TyperGroup):
-    """Command group with VowLatch help."""
+    """Command group with Covenant help."""
 
 
 class VowCommand(_VowHelpMixin, TyperCommand):
-    """Leaf command with VowLatch help. Pass as `cls=VowCommand`."""
+    """Leaf command with Covenant help. Pass as `cls=VowCommand`."""

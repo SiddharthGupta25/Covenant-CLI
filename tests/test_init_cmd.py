@@ -8,9 +8,9 @@ from pathlib import Path
 
 import pytest
 
-from vowlatch.cli import app as app_module
-from vowlatch.core.exit_codes import ExitCode
-from vowlatch.services.init_templates import TEMPLATES
+from covenant.cli import app as app_module
+from covenant.core.exit_codes import ExitCode
+from covenant.services.init_templates import TEMPLATES
 
 EXPECTED_FILES = set(TEMPLATES)
 
@@ -26,7 +26,7 @@ def test_init_fresh_directory_json_lists_all_created(
     code, data = _run_json(tmp_path, capsys)
 
     assert code == ExitCode.OK
-    assert set(data["created"]) == EXPECTED_FILES | {".vowlatch/"}  # type: ignore[call-overload]
+    assert set(data["created"]) == EXPECTED_FILES | {".covenant/"}  # type: ignore[call-overload]
     assert data["skipped"] == []
 
 
