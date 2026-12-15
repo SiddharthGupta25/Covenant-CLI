@@ -51,7 +51,7 @@ class Limits(CovenantModel):
     """Hard stops for one run."""
 
     max_steps: int = Field(default=20, gt=0)
-    max_seconds: float = Field(default=60, gt=0)
+    max_seconds: float = Field(default=60.0, gt=0)
     max_cost_usd: float = Field(default=2.00, ge=0)
 
 
