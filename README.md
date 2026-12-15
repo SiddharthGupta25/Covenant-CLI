@@ -13,10 +13,18 @@
 
 **Covenant** is an open-source CLI (command: `vow`) that tests an agent against the promises you wrote down, then says plainly whether each one was kept.
 
-<sub>Python 3.11+ · offline by default · no telemetry · YAML in, verdicts out</sub>
+<br>
+
+<a href="#development"><img src="https://img.shields.io/badge/Python-3.11%2B-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.11+"></a>
+<img src="https://img.shields.io/badge/offline-by%20default-2EA44F?style=for-the-badge&logo=buffer&logoColor=white" alt="offline by default">
+<img src="https://img.shields.io/badge/no-telemetry-6E40C9?style=for-the-badge&logo=shield&logoColor=white" alt="no telemetry">
+<img src="https://img.shields.io/badge/YAML%20in-verdicts%20out-F59E0B?style=for-the-badge&logo=yaml&logoColor=white" alt="YAML in, verdicts out">
+
+<br><br>
 
 </div>
 
+> [!IMPORTANT]
 > **Status: pre-alpha.** The CLI skeleton, its shared contract (options, output, exit codes) and `vow init` exist. The commands below are the planned design, not shipped behaviour. Progress is tracked in [`docs/progress.md`](docs/progress.md).
 
 ---
