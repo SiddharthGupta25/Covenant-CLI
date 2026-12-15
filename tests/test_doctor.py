@@ -1,0 +1,544 @@
+"""Merged tests."""
+
+from __future__ import annotations
+
+import json
+import os
+import socket
+import stat
+from pathlib import Path
+from typing import Any, NoReturn
+
+import pytest
+
+from covenant.cli import app as app_module
+from covenant.core.exit_codes import ExitCode
+from covenant.services.doctor import (
+    CheckResult,
+    Status,
+    exit_code_for,
+    run_checks,
+    to_records,
+)
+from covenant.services.doctor_checks import (
+    check_adapter_import,
+    check_expected_files,
+    check_python_version,
+    check_versions_declared,
+    check_writable_state,
+    load_vow_config,
+)
+from covenant.services.init_templates import STATE_DIR
+from covenant.services.init_writer import init_project
+
+# --------------------
+# test_doctor_result
+# --------------------
+
+
+def _ok() -> CheckResult:
+    return CheckResult("ok", Status.PASS, "fine", "")
+
+
+def _warn() -> CheckResult:
+    return CheckResult("warn", Status.WARN, "meh", "tidy up")
+
+
+def _fail() -> CheckResult:
+    return CheckResult("bad", Status.FAIL, "broken", "fix it")
+
+
+def test_run_checks_keeps_order_of_checks() -> None:
+    results = run_checks([_ok, _warn, _fail])
+
+    assert [r.name for r in results] == ["ok", "warn", "bad"]
+
+
+def test_run_checks_empty_list_returns_empty_tuple() -> None:
+    assert run_checks([]) == ()
+
+
+def test_run_checks_raising_check_becomes_fail_with_fix() -> None:
+    def boom() -> CheckResult:
+        raise OSError("disk gone")
+
+    (result,) = run_checks([boom])
+
+    assert result.status is Status.FAIL
+    assert "disk gone" in result.detail
+    assert result.fix
+
+
+@pytest.mark.parametrize(
+    ("results", "expected"),
+    [
+        ((), ExitCode.OK),
+        ((_ok(),), ExitCode.OK),
+        ((_ok(), _warn()), ExitCode.OK),
+        ((_ok(), _fail()), ExitCode.ENVIRONMENT_FAILURE),
+    ],
+)
+def test_exit_code_for_maps_statuses(results: tuple[CheckResult, ...], expected: ExitCode) -> None:
+    assert exit_code_for(results) is expected
+
+
+def test_to_records_has_stable_keys_and_string_status() -> None:
+    records = to_records((_warn(),))
+
+    assert records == [{"name": "warn", "status": "warn", "detail": "meh", "fix": "tidy up"}]
+
+
+# --------------------
+# test_doctor_checks
+# --------------------
+
+
+@pytest.fixture
+def project(tmp_path: Path) -> Path:
+    init_project(tmp_path)
+    return tmp_path
+
+
+def _set_target(root: Path, adapter: str, target: str) -> None:
+    (root / "vow.yaml").write_text(
+        f"version: 1\nagent:\n  adapter: {adapter}\n  target: {target}\n", encoding="utf-8"
+    )
+
+
+# --- python version ---------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("version", "status"),
+    [((3, 11, 0), Status.PASS), ((3, 13, 2), Status.PASS), ((3, 10, 9), Status.FAIL)],
+)
+def test_check_python_version_boundary(version: tuple[int, int, int], status: Status) -> None:
+    result = check_python_version(version)
+
+    assert result.status is status
+    assert (result.fix != "") == (status is Status.FAIL)
+    assert "3.11" in result.fix or status is Status.PASS
+
+
+# --- expected files ----------------------------------------------------------------
+
+
+def test_check_expected_files_healthy_project_passes(project: Path) -> None:
+    assert check_expected_files(project).status is Status.PASS
+
+
+def test_check_expected_files_no_vow_yaml_fails_with_init_fix(tmp_path: Path) -> None:
+    result = check_expected_files(tmp_path)
+
+    assert result.status is Status.FAIL
+    assert "vow.yaml" in result.detail
+    assert "vow init" in result.fix
+
+
+def test_check_expected_files_missing_charter_fails(project: Path) -> None:
+    (project / "charter.yaml").unlink()
+
+    result = check_expected_files(project)
+
+    assert result.status is Status.FAIL
+    assert "charter.yaml" in result.detail
+
+
+@pytest.mark.parametrize("missing", ["gate.yaml", "cases/example.yaml"])
+def test_check_expected_files_missing_optional_only_warns(project: Path, missing: str) -> None:
+    (project / missing).unlink()
+
+    result = check_expected_files(project)
+
+    assert result.status is Status.WARN
+    assert result.fix
+
+
+# --- versions declared -------------------------------------------------------------
+
+
+def test_check_versions_declared_healthy_project_passes(project: Path) -> None:
+    assert check_versions_declared(project).status is Status.PASS
+
+
+def test_check_versions_declared_missing_version_fails_naming_file(project: Path) -> None:
+    (project / "gate.yaml").write_text("parameters: {}\n", encoding="utf-8")
+
+    result = check_versions_declared(project)
+
+    assert result.status is Status.FAIL
+    assert "gate.yaml" in result.detail
+    assert "version" in result.fix
+
+
+def test_check_versions_declared_invalid_yaml_fails(project: Path) -> None:
+    (project / "charter.yaml").write_text("a: [unclosed\n", encoding="utf-8")
+
+    result = check_versions_declared(project)
+
+    assert result.status is Status.FAIL
+    assert "charter.yaml" in result.detail
+
+
+def test_check_versions_declared_custom_tag_is_rejected_not_executed(project: Path) -> None:
+    (project / "cases" / "evil.yaml").write_text(
+        "version: 1\nx: !!python/object/apply:os.getcwd []\n"
+    )
+
+    result = check_versions_declared(project)
+
+    assert result.status is Status.FAIL
+
+
+def test_check_versions_declared_no_files_skips_without_failing(tmp_path: Path) -> None:
+    assert check_versions_declared(tmp_path).status is Status.PASS
+
+
+# --- adapter import ----------------------------------------------------------------
+
+
+def test_check_adapter_import_default_placeholder_warns(project: Path) -> None:
+    result = check_adapter_import(project)
+
+    assert result.status is Status.WARN
+    assert "my_agent" in result.detail
+    assert "vow.yaml" in result.fix
+
+
+def test_check_adapter_import_existing_module_and_function_passes(project: Path) -> None:
+    (project / "bot.py").write_text("def run(msg):\n    return msg\n", encoding="utf-8")
+    _set_target(project, "python", "bot:run")
+
+    assert check_adapter_import(project).status is Status.PASS
+
+
+def test_check_adapter_import_package_module_passes(project: Path) -> None:
+    pkg = project / "pkg"
+    pkg.mkdir()
+    (pkg / "__init__.py").write_text("", encoding="utf-8")
+    (pkg / "app.py").write_text("def run(m):\n    return m\n", encoding="utf-8")
+    _set_target(project, "python", "pkg.app:run")
+
+    assert check_adapter_import(project).status is Status.PASS
+
+
+def test_check_adapter_import_missing_module_fails_with_fix(project: Path) -> None:
+    _set_target(project, "python", "nope.missing:run")
+
+    result = check_adapter_import(project)
+
+    assert result.status is Status.FAIL
+    assert "nope.missing" in result.detail
+    assert result.fix
+
+
+def test_check_adapter_import_does_not_execute_module(project: Path) -> None:
+    marker = project / "ran.txt"
+    (project / "evil.py").write_text(
+        f"open({str(marker)!r}, 'w').write('x')\ndef run(m):\n    return m\n", encoding="utf-8"
+    )
+    _set_target(project, "python", "evil:run")
+
+    check_adapter_import(project)
+
+    assert not marker.exists()
+
+
+def test_check_adapter_import_malformed_target_fails(project: Path) -> None:
+    _set_target(project, "python", "no-colon-here")
+
+    result = check_adapter_import(project)
+
+    assert result.status is Status.FAIL
+    assert "module:function" in result.fix
+
+
+def test_check_adapter_import_missing_function_fails(project: Path) -> None:
+    (project / "bot.py").write_text("x = 1\n", encoding="utf-8")
+    _set_target(project, "python", "bot:run")
+
+    result = check_adapter_import(project)
+
+    assert result.status is Status.FAIL
+    assert "run" in result.detail
+
+
+@pytest.mark.parametrize("adapter", ["http", "command"])
+def test_check_adapter_import_non_python_adapter_passes(project: Path, adapter: str) -> None:
+    _set_target(project, adapter, "whatever")
+
+    assert check_adapter_import(project).status is Status.PASS
+
+
+def test_check_adapter_import_no_vow_yaml_fails(tmp_path: Path) -> None:
+    assert check_adapter_import(tmp_path).status is Status.FAIL
+
+
+# --- writable state ----------------------------------------------------------------
+
+
+def test_check_writable_state_healthy_project_passes(project: Path) -> None:
+    result = check_writable_state(project)
+
+    assert result.status is Status.PASS
+    assert list((project / STATE_DIR).iterdir()) == []  # probe file cleaned up
+
+
+def test_check_writable_state_missing_dir_warns(tmp_path: Path) -> None:
+    result = check_writable_state(tmp_path)
+
+    assert result.status is Status.WARN
+    assert "vow init" in result.fix
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root ignores directory permissions")
+def test_check_writable_state_readonly_dir_fails_with_fix(project: Path) -> None:
+    state = project / STATE_DIR
+    state.chmod(stat.S_IRUSR | stat.S_IXUSR)
+    try:
+        result = check_writable_state(project)
+    finally:
+        state.chmod(stat.S_IRWXU)
+
+    assert result.status is Status.FAIL
+    assert "chmod" in result.fix
+
+
+# --- config loading ----------------------------------------------------------------
+
+
+def test_load_vow_config_returns_mapping(project: Path) -> None:
+    config = load_vow_config(project)
+
+    assert config is not None
+    assert config["version"] == 1
+
+
+def test_load_vow_config_missing_returns_none(tmp_path: Path) -> None:
+    assert load_vow_config(tmp_path) is None
+
+
+# --------------------
+# test_doctor_cmd
+# --------------------
+
+
+def _doctor(capsys: pytest.CaptureFixture[str], *args: str) -> tuple[int, str, str]:
+    code = app_module.run(["doctor", *args])
+    captured = capsys.readouterr()
+    return code, captured.out, captured.err
+
+
+def test_doctor_json_records_have_stable_keys(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    init_project(tmp_path)
+
+    code, out, _ = _doctor(capsys, str(tmp_path), "--output", "json")
+
+    records = json.loads(out)
+    assert code == ExitCode.OK
+    assert [set(r) for r in records] == [{"name", "status", "detail", "fix"}] * len(records)
+    assert [r["name"] for r in records] == [
+        "python_version",
+        "expected_files",
+        "versions_declared",
+        "adapter_import",
+        "writable_state",
+    ]
+
+
+def test_doctor_fresh_init_project_has_no_fails_and_exits_zero(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    init_project(tmp_path)
+
+    code, out, _ = _doctor(capsys, str(tmp_path), "--output", "json")
+
+    assert code == ExitCode.OK
+    assert "fail" not in {r["status"] for r in json.loads(out)}
+
+
+def test_doctor_yaml_output_is_a_list(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    init_project(tmp_path)
+
+    _, out, _ = _doctor(capsys, str(tmp_path), "--output", "yaml")
+
+    assert out.startswith("- name: python_version")
+
+
+def test_doctor_missing_vow_yaml_exits_usage_error_but_still_reports(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    code, out, err = _doctor(capsys, str(tmp_path), "--output", "json")
+
+    assert code == ExitCode.USAGE_ERROR
+    assert any(r["name"] == "expected_files" and r["status"] == "fail" for r in json.loads(out))
+    assert "vow.yaml not found" in err
+
+
+def test_doctor_invalid_vow_yaml_exits_usage_error(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    init_project(tmp_path)
+    (tmp_path / "vow.yaml").write_text("a: [unclosed\n", encoding="utf-8")
+
+    code, _, err = _doctor(capsys, str(tmp_path), "--output", "json")
+
+    assert code == ExitCode.USAGE_ERROR
+    assert "not valid YAML" in err
+
+
+def test_doctor_other_fail_exits_environment_failure(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    init_project(tmp_path)
+    (tmp_path / "charter.yaml").unlink()
+
+    code, _, _ = _doctor(capsys, str(tmp_path), "--output", "json")
+
+    assert code == ExitCode.ENVIRONMENT_FAILURE
+
+
+def test_doctor_path_not_a_directory_exits_usage_error(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    code, out, err = _doctor(capsys, str(tmp_path / "nope"))
+
+    assert code == ExitCode.USAGE_ERROR
+    assert out == ""
+    assert "directory" in err
+
+
+def test_doctor_connect_is_accepted_and_notes_stub_on_stderr(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    init_project(tmp_path)
+
+    code, out, err = _doctor(capsys, str(tmp_path), "--connect", "--output", "json")
+
+    assert code == ExitCode.OK
+    json.loads(out)  # stdout stays machine-readable
+    assert "--connect" in err
+
+
+def test_doctor_table_output_shows_fix_text(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    code, out, _ = _doctor(capsys, str(tmp_path), "--no-color")
+
+    assert code == ExitCode.USAGE_ERROR
+    assert "fail" in out
+    assert "fix: Run `vow init`" in out
+
+
+# --------------------
+# test_doctor_acceptance
+# --------------------
+
+CHECK_NAMES = [
+    "python_version",
+    "expected_files",
+    "versions_declared",
+    "adapter_import",
+    "writable_state",
+]
+
+
+def _doctor_json(
+    root: Path, capsys: pytest.CaptureFixture[str], *extra: str
+) -> tuple[int, dict[str, dict[str, str]]]:
+    code = app_module.run(["doctor", str(root), "--output", "json", *extra])
+    records = json.loads(capsys.readouterr().out)
+    return code, {r["name"]: r for r in records}
+
+
+def test_doctor_healthy_init_project_has_no_fails_only_placeholder_warn(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    init_project(tmp_path)
+
+    code, checks = _doctor_json(tmp_path, capsys)
+
+    assert code == ExitCode.OK
+    statuses = {name: c["status"] for name, c in checks.items()}
+    assert statuses.pop("adapter_import") == "warn"
+    assert set(statuses.values()) == {"pass"}
+
+
+def test_doctor_no_vow_yaml_reports_fail_with_init_fix_and_exits_3(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    code, checks = _doctor_json(tmp_path, capsys)
+
+    assert code == ExitCode.USAGE_ERROR
+    assert checks["expected_files"]["status"] == "fail"
+    assert "vow init" in checks["expected_files"]["fix"]
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root ignores directory permissions")
+def test_doctor_unwritable_state_dir_reports_fail_with_chmod_fix_and_exits_4(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    init_project(tmp_path)
+    state = tmp_path / STATE_DIR
+    state.chmod(stat.S_IRUSR | stat.S_IXUSR)
+    try:
+        code, checks = _doctor_json(tmp_path, capsys)
+    finally:
+        state.chmod(stat.S_IRWXU)
+
+    assert code == ExitCode.ENVIRONMENT_FAILURE
+    assert checks["writable_state"]["status"] == "fail"
+    assert "chmod" in checks["writable_state"]["fix"]
+
+
+def test_doctor_unimportable_adapter_reports_fail_with_fix_and_exits_4(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    init_project(tmp_path)
+    (tmp_path / "vow.yaml").write_text(
+        "version: 1\nagent:\n  adapter: python\n  target: ghost.agent:run\n", encoding="utf-8"
+    )
+
+    code, checks = _doctor_json(tmp_path, capsys)
+
+    assert code == ExitCode.ENVIRONMENT_FAILURE
+    assert checks["adapter_import"]["status"] == "fail"
+    assert "ghost.agent" in checks["adapter_import"]["detail"]
+    assert "agent.target" in checks["adapter_import"]["fix"]
+
+
+def test_doctor_json_shape_is_stable(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    init_project(tmp_path)
+
+    app_module.run(["doctor", str(tmp_path), "--output", "json"])
+    records: list[dict[str, Any]] = json.loads(capsys.readouterr().out)
+
+    assert [r["name"] for r in records] == CHECK_NAMES
+    for record in records:
+        assert list(record) == ["name", "status", "detail", "fix"]
+        assert all(isinstance(v, str) for v in record.values())
+        assert record["status"] in {"pass", "warn", "fail"}
+        assert (record["fix"] == "") == (record["status"] == "pass")
+
+
+@pytest.mark.parametrize("extra", [[], ["--connect"]])
+def test_doctor_opens_no_sockets(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    extra: list[str],
+) -> None:
+    init_project(tmp_path)
+
+    def forbidden(*_args: object, **_kwargs: object) -> NoReturn:
+        raise AssertionError("vow doctor attempted network access")
+
+    monkeypatch.setattr(socket, "socket", forbidden)
+    monkeypatch.setattr(socket, "create_connection", forbidden)
+    monkeypatch.setattr(socket, "getaddrinfo", forbidden)
+
+    code, _ = _doctor_json(tmp_path, capsys, *extra)
+
+    assert code == ExitCode.OK
