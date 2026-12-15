@@ -9,7 +9,7 @@ limit (`max`, `min` or `max_increase`).
 from __future__ import annotations
 
 import difflib
-from typing import Annotated, Literal, NamedTuple
+from typing import Annotated, Any, Literal, NamedTuple
 
 from pydantic import Field, field_validator
 from pydantic_core import InitErrorDetails, PydanticCustomError, ValidationError
@@ -148,6 +148,16 @@ def _rule_problems(key: str, rule: GateRule, spec: ParameterSpec) -> list[InitEr
             )
         )
     return problems
+
+
+def list_parameters_in_schema(schema: dict[str, Any]) -> None:
+    """Name every catalogue key in a generated gate JSON Schema so editors can complete them.
+
+    Applied after generation, once `$defs/GateRule` exists to point at.
+    """
+    parameters = schema["properties"]["parameters"]
+    parameters["properties"] = {key: {"$ref": "#/$defs/GateRule"} for key in PARAMETERS}
+    parameters["additionalProperties"] = False
 
 
 class Gate(CovenantModel):
