@@ -1,0 +1,99 @@
+"""Schema for `vow.yaml`, the project configuration (VL-08, VL-09).
+
+Sections other than `version` and `agent` are optional and default to the
+values `vow init` writes.
+"""
+
+from __future__ import annotations
+
+import re
+from typing import Literal, Self
+
+from pydantic import Field, model_validator
+
+from covenant.core.schema_base import CovenantModel
+from covenant.core.secrets import SecretRef
+
+_PYTHON_TARGET = re.compile(r"[A-Za-z_][\w.]*:[A-Za-z_]\w*")
+
+
+class AgentConfig(CovenantModel):
+    """How Covenant reaches the agent; `target` depends on the adapter."""
+
+    adapter: Literal["python", "http", "command"]
+    target: str | list[str]
+    headers: dict[str, SecretRef] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def _target_matches_adapter(self) -> Self:
+        if self.adapter == "python":
+            if not isinstance(self.target, str) or not _PYTHON_TARGET.fullmatch(self.target):
+                raise ValueError("A python target must look like `module:function`.")
+        elif self.adapter == "http":
+            if not isinstance(self.target, str) or not self.target.startswith(
+                ("http://", "https://")
+            ):
+                raise ValueError("An http target must be a URL starting with http:// or https://.")
+        elif not isinstance(self.target, list) or not self.target:
+            raise ValueError("A command target must be a non-empty list, e.g. [node, agent.js].")
+        if self.headers and self.adapter != "http":
+            raise ValueError("`headers` apply only to the http adapter.")
+        return self
+
+
+class ToolConfig(CovenantModel):
+    """Whether calling a tool changes state in the outside world."""
+
+    changes_state: bool
+
+
+class Limits(CovenantModel):
+    """Hard stops for one run."""
+
+    max_steps: int = Field(default=20, gt=0)
+    max_seconds: float = Field(default=60, gt=0)
+    max_cost_usd: float = Field(default=2.00, ge=0)
+
+
+class RunConfig(CovenantModel):
+    """How many times each case runs and how many run at once."""
+
+    repeat: int = Field(default=1, gt=0)
+    concurrency: int = Field(default=1, gt=0)
+
+
+class Redaction(CovenantModel):
+    """What is masked before anything is stored."""
+
+    fields: list[str] = Field(default_factory=list)
+    patterns: list[str] = Field(default_factory=list)
+
+
+class Privacy(CovenantModel):
+    """Redaction rules and whether reports may include message content."""
+
+    redact: Redaction = Field(default_factory=Redaction)
+    reports_include_content: bool = False
+
+
+class JudgeConfig(CovenantModel):
+    """Optional model judge; off by default."""
+
+    enabled: bool = False
+    provider: str | None = None
+    model: str | None = None
+    api_key: SecretRef | None = None
+    max_cost_usd: float | None = Field(default=None, ge=0)
+
+
+class ProjectConfig(CovenantModel):
+    """The whole `vow.yaml` file."""
+
+    version: int
+    agent: AgentConfig
+    tools: dict[str, ToolConfig] = Field(default_factory=dict)
+    limits: Limits = Field(default_factory=Limits)
+    run: RunConfig = Field(default_factory=RunConfig)
+    privacy: Privacy = Field(default_factory=Privacy)
+    judge: JudgeConfig = Field(default_factory=JudgeConfig)
+    plugins: list[str] = Field(default_factory=list)
