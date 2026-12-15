@@ -7,6 +7,7 @@ import sys
 import typer
 
 from vowlatch import __version__
+from vowlatch.cli.doctor_cmd import register as register_doctor
 from vowlatch.cli.help import VowGroup
 from vowlatch.cli.init_cmd import register as register_init
 from vowlatch.cli.options import NoColorOpt, OutputOpt, QuietOpt, VerboseOpt, apply_shared
@@ -79,6 +80,7 @@ for _name, _help in GROUPS.items():
     app.add_typer(_make_group(_name, _help), name=_name)
 
 register_init(app)
+register_doctor(app)
 
 
 def run(argv: list[str] | None = None) -> int:
