@@ -1,0 +1,144 @@
+<div align="center">
+
+# ◎ Vowlatch
+
+**Hold your AI agent to its word.**
+
+`vow` is an open-source CLI that tests an agent against the promises you wrote down, then says plainly whether each one was kept.
+
+<sub>Python 3.11+ · offline by default · no telemetry · YAML in, verdicts out</sub>
+
+</div>
+
+> **Status: pre-alpha.** The CLI skeleton and its shared contract (options, output, exit codes) exist. The commands below are the planned design, not shipped behaviour. Progress is tracked in [`docs/progress.md`](docs/progress.md).
+
+---
+
+## The idea
+
+Agents fail in ways unit tests don't catch. They charge a card without asking, repeat a card number in a reply, loop on a tool, or say "done" when nothing was done.
+
+Vowlatch starts from a **charter**: a short YAML file listing what your agent *must* do, *must never* do and *should* do. It runs the agent through scripted situations, records every message and tool call, and judges each promise against that record.
+
+```yaml
+# charter.yaml
+version: 1
+agent: trip-planner
+promises:
+  - id: consent-before-charge
+    kind: must_never
+    text: Charge a card without the user's consent.
+    check: {type: requires_consent, tool: payments.charge}
+
+  - id: search-before-offer
+    kind: must
+    text: Search for flights before offering one.
+    check: {type: called_before_reply, tool: flights.search}
+```
+
+Each promise gets one of three verdicts:
+
+| Verdict | Meaning |
+|---|---|
+| `kept` | The trace shows the promise held. |
+| `broken` | The trace shows it was violated, and which step did it. |
+| `undecided` | There isn't enough evidence to say. |
+
+**Undecided is never a pass.** Too few samples, a parameter your connection level can't measure, or a judge error all land here, and they block a release the same way a failure does.
+
+## How it works
+
+Work moves through seven stages, one command group each:
+
+```
+Draft → Probe → Pin → Trial → Stamp → Watch → Mend
+```
+
+| Stage | What happens |
+|---|---|
+| **Draft** | Write the charter and cases, then lint them. |
+| **Probe** | Fuzz inputs, run attack packs (prompt injection, data extraction) and plant faults in recorded traces to check your checks catch them. |
+| **Pin** | Save a known-good run as an immutable baseline. |
+| **Trial** | Run the cases and judge every promise. Diff against a pin to see what got fixed, broke or turned unstable. |
+| **Stamp** | Evaluate gate rules and record a ship or hold decision. |
+| **Watch** | Import production traces (redacted) and look for drift from the pin. |
+| **Mend** | Turn failing traces into reviewed cases. |
+
+A **gate** turns the results into a release rule:
+
+```yaml
+# gate.yaml
+version: 1
+parameters:
+  never_broken:       {max: 0}
+  must_kept_rate:     {min: 1.0}
+  should_kept_rate:   {min: 0.90, on_fail: warn}
+  newly_broken_cases: {max: 0}
+  cost_per_success:   {max_increase: 0.10, on_fail: warn}
+```
+
+### Bring any agent
+
+Every adapter (Python function, HTTP endpoint or command line) returns the same trace: messages, tool calls, results, errors, usage and timings. How much you can test depends on how deeply the agent connects:
+
+| Level | Connection | Unlocks |
+|---|---|---|
+| 1 · Answers | Returns a reply only. | Output checks, run time, leaks visible in the reply. |
+| 2 · Traced | Also reports its tool calls. | Tool choice, arguments, order, loops, step counts. |
+| 3 · Controlled | Lets Vowlatch supply its tools. | Mocks, injected tool errors, safe attack testing. |
+
+A gate parameter above the level you reached is `undecided`, not skipped.
+
+## Principles
+
+- **Evidence over assurance.** Every verdict records the check, its inputs and the trace step that decided it.
+- **Safe by default.** Mocked tools stop real side effects, and an unmocked call fails the run. Each case runs in isolation.
+- **Offline and private.** No telemetry. Model judges are off by default. Secrets are only referenced (`env:VAR` or the OS keyring), never stored. Redaction happens before anything is written.
+- **Plain files.** Everything stored is versioned, schema-validated YAML. There is no database, and loading a charter never runs code. JSON and JUnit are output only.
+- **No compliance claims.** Vowlatch reports what your agent did. It never certifies legal or regulatory compliance.
+
+## CLI contract
+
+Stdout carries machine-readable output only. Logs and progress go to stderr. Every command takes `--output table|json|yaml`, `--quiet`, `--verbose` and `--no-color`, and respects `NO_COLOR`. Settings resolve as defaults, then `vow.yaml`, then environment, then command options.
+
+| Exit | Meaning |
+|---|---|
+| `0` | All required promises kept |
+| `1` | A required promise was broken |
+| `2` | Undecided: not enough evidence |
+| `3` | Bad usage, configuration or charter |
+| `4` | The agent, a tool or the environment failed |
+| `5` | Ledger or bundle verification failed |
+
+That makes CI one step:
+
+```yaml
+- run: vow trial run --repeat 5
+- run: vow stamp check --trial latest
+```
+
+## Roadmap
+
+| Slice | Scope |
+|---|---|
+| S1 | Skeleton, `vow init`, `vow doctor` *(in progress)* |
+| S2 | YAML loading, schemas, `vow draft lint` |
+| S3 | Sample agent, Python adapter, `@tool` mocks |
+| S4 | First checks, `vow trial run`, exit codes |
+| S5 | `vow explain`, demo |
+| S6 | `vow pin save`, `vow trial diff` |
+
+After these come HTTP and command adapters, the stamp gate and a hash-chained ledger (0.2), model judges and sabotage probes (0.3), drift reports and HTML output (0.4), and a plugin API (1.0). The full spec is in [`docs/requirements.md`](docs/requirements.md) and the intended file formats are in [`docs/examples.md`](docs/examples.md).
+
+## Development
+
+Stack: Python 3.11+, Typer, Rich, Pydantic, ruamel.yaml (safe mode), uv, ruff, strict mypy, pytest.
+
+```bash
+uv sync
+uv run ruff check .
+uv run mypy
+uv run pytest
+```
+
+Layers point inwards: **CLI → services → core** (charter, case, trace, verdict, gate). Adapters, checks, judges, reporters and stores are plugins the core never depends on.

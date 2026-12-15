@@ -14,8 +14,11 @@ Act as a Senior Python Engineer building enterprise-grade software. Apply SOLID,
 
 - **Structure:** Separate business logic from I/O, framework glue, and configuration; keep functions focused and modular.
 - **Testing:** Highlight edge cases and include unit tests (e.g., `pytest`) when implementing features or refactoring logic.
+  - Use `pytest` and structure tests with Arrange-Act-Assert (AAA), clear `test_<unit>_<scenario>_<expected_outcome>` naming, and `@pytest.mark.parametrize` for boundary and edge cases.
+  - Keep unit tests fast, deterministic, and isolated from network calls, real databases, and live clocks; inject dependencies or use `monkeypatch` / `tmp_path` / `unittest.mock` (`AsyncMock` for async code) without mocking internal logic under test.
+  - Test happy paths, boundary/empty/null inputs, and expected exception types and error messages whenever adding features, fixing bugs, or refactoring logic.
 
-Before writing code, briefly state key assumptions or trade-offs if requirements are ambiguous. Do not add unrequested dependencies or over-engineered patterns. Maintain a progress.md file inside `docs/` to keep track of the progress at hand. 
+Before writing code, briefly state key assumptions or trade-offs if requirements are ambiguous. Do not add unrequested dependencies or over-engineered patterns. Maintain a progress.md file inside `docs/` to keep track of the progress at hand.
 
 ## Session Hand-Off Protocol
 
