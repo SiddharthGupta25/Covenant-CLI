@@ -22,6 +22,13 @@ _LATCH = ("█   ▄▀█ ▀█▀ █▀▀ █ █", "█▄▄ █▀█  �
 _ICON = (" ▄▀▀▀▀▄ ", "█ █▀▀█ █", "█ █▄▄█ █", " ▀▄▄▄▄▀ ")
 _WORDMARK_ROW = 1  # wordmark occupies icon rows 1-2; subtitle sits on the last row
 
+# Colours of the shimmer at the leading edge of the startup reveal, newest character first.
+_SHIMMER = ("bold bright_white", "bold bright_cyan", "cyan", "bright_blue")
+_REVEAL_STAGGER = 3  # columns each row lags behind the one above, giving a diagonal sweep
+
+_STATUS_GLYPHS = {"pass": "✔", "warn": "!", "fail": "✘"}
+SPINNER_FRAMES = ("⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏")
+
 _VERDICTS: dict[str, tuple[str, str, str]] = {
     # verdict: (glyph, plain badge, style)
     "kept": ("✔", "[KEPT]", KEPT),
@@ -64,6 +71,40 @@ def logo_header(subtitle: str) -> Text:
 def banner(version: str) -> Text:
     """Startup banner: logo header with the tagline and version."""
     return logo_header(f"{TAGLINE}  v{version}")
+
+
+def banner_frame(version: str, progress: float) -> Text:
+    """One frame of the startup reveal; `progress` 0 is blank and 1 is exactly `banner(version)`.
+
+    Each row is revealed left to right and lags the one above it. The last few revealed
+    characters are tinted with a shimmer before settling into their final styles.
+    `progress` is clamped to the 0..1 range.
+    """
+    lines = banner(version).split("\n")
+    width = max(line.cell_len for line in lines)
+    total = width + _REVEAL_STAGGER * (len(lines) - 1) + len(_SHIMMER)
+    lead = int(max(0.0, min(1.0, progress)) * total)
+    frame = Text()
+    for row, line in enumerate(lines):
+        reached = lead - row * _REVEAL_STAGGER  # characters this row has revealed so far
+        shimmer_end = max(0, min(reached, len(line)))
+        settled_end = max(0, min(reached - len(_SHIMMER), len(line)))
+        frame.append_text(line[:settled_end])
+        for pos in range(settled_end, shimmer_end):
+            frame.append(line.plain[pos], style=_SHIMMER[reached - 1 - pos])
+        if row < len(lines) - 1:
+            frame.append("\n")
+    return frame
+
+
+def status_glyph(status: str) -> str:
+    """Tick, bang or cross for a doctor status word; empty for an unknown status."""
+    return _STATUS_GLYPHS.get(status, "")
+
+
+def spinner_frame(tick: int) -> str:
+    """Spinner character for animation step `tick`; cycles forever."""
+    return SPINNER_FRAMES[tick % len(SPINNER_FRAMES)]
 
 
 def verdict_badge(verdict: str, *, plain: bool = False) -> Text:

@@ -48,7 +48,7 @@ def doctor_command(
     printer.info(f"checking {path}")
 
     results = run_checks(build_checks(path))
-    printer.records(to_records(results), _STATUS_STYLES)
+    printer.records(to_records(results), _STATUS_STYLES, animate=True)
 
     problem = vow_yaml_problem(path)
     if problem is not None:

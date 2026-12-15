@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import sys
 from typing import cast
 
 import pytest
@@ -97,45 +96,33 @@ def test_apply_shared_boolean_flag_set_at_this_level_is_applied(
     assert getattr(result, field) is True
 
 
-def _tty(monkeypatch: pytest.MonkeyPatch, value: bool) -> None:
-    monkeypatch.setattr(sys.stderr, "isatty", lambda: value)
-
-
-def test_apply_shared_leaf_command_on_tty_shows_banner(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+def test_apply_shared_leaf_command_on_terminal_shows_banner(
+    capsys: pytest.CaptureFixture[str], fake_terminal: None
 ) -> None:
-    _tty(monkeypatch, True)
-
     _apply(_ctx())
 
     assert "█" in capsys.readouterr().err
 
 
 def test_apply_shared_group_level_does_not_show_banner(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    capsys: pytest.CaptureFixture[str], fake_terminal: None
 ) -> None:
-    _tty(monkeypatch, True)
-
     _apply(_FakeContext(invoked_subcommand="probe"))
 
     assert capsys.readouterr().err == ""
 
 
-def test_apply_shared_without_tty_shows_no_banner(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+def test_apply_shared_without_terminal_shows_no_banner(
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
-    _tty(monkeypatch, False)
-
     _apply(_ctx())
 
     assert capsys.readouterr().err == ""
 
 
 def test_apply_shared_banner_never_touches_stdout(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    capsys: pytest.CaptureFixture[str], fake_terminal: None
 ) -> None:
-    _tty(monkeypatch, True)
-
     _apply(_ctx())
 
     assert capsys.readouterr().out == ""

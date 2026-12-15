@@ -7,6 +7,7 @@ import json
 import os
 from dataclasses import dataclass
 from enum import StrEnum
+from itertools import chain
 from typing import Any
 
 from rich.console import Console
@@ -15,9 +16,23 @@ from rich.text import Text
 from ruamel.yaml import YAML
 
 from vowlatch import __version__
-from vowlatch.cli.theme import BROKEN, MUTED, banner, verdict_badge
+from vowlatch.cli.animation import Sleep, play
+from vowlatch.cli.theme import (
+    ACCENT,
+    BROKEN,
+    MUTED,
+    banner,
+    banner_frame,
+    spinner_frame,
+    status_glyph,
+    verdict_badge,
+)
 
 _BADGE_WIDTH = len("[UNDECIDED]")
+_REVEAL_FRAMES = 20
+_FRAME_DELAY = 0.025  # seconds; the whole reveal takes about half a second
+_SPIN_TICKS = 3  # spinner frames shown per record before it resolves
+_SPIN_DELAY = 0.04
 
 
 class OutputFormat(StrEnum):
@@ -43,11 +58,44 @@ class Settings:
         return self.no_color or bool(os.environ.get("NO_COLOR"))
 
 
+def _records_grid(
+    rows: list[dict[str, str]],
+    styles: dict[str, str],
+    resolved: int,
+    tick: int,
+    glyphs: bool,
+) -> Table:
+    """Table of records: the first `resolved` are complete, the next shows a spinner.
+
+    Rows beyond the spinner are not drawn yet. `glyphs` prefixes each status with its icon.
+    """
+    grid = Table.grid(padding=(0, 3))
+    grid.add_column(no_wrap=True)
+    grid.add_column(no_wrap=True)
+    grid.add_column(overflow="fold")
+    for index, row in enumerate(rows[: resolved + 1]):
+        name, status, detail, fix = (row[k] for k in ("name", "status", "detail", "fix"))
+        if index == resolved:  # still "running": spinner, no verdict yet
+            grid.add_row(Text(name, style=MUTED), Text(spinner_frame(tick), style=ACCENT), "")
+            continue
+        message = Text(detail)
+        if fix:
+            message.append(f"\nfix: {fix}", style=MUTED)
+        style = styles.get(status, "")
+        glyph = status_glyph(status) if glyphs else ""
+        label = Text(
+            f"{glyph} {status}" if glyph else status, style=f"bold {style}" if glyph else style
+        )
+        grid.add_row(Text(name), label, message)
+    return grid
+
+
 class Printer:
     """Writes results to stdout and diagnostics to stderr."""
 
-    def __init__(self, settings: Settings) -> None:
+    def __init__(self, settings: Settings, sleep: Sleep | None = None) -> None:
         self.settings = settings
+        self._sleep = sleep
         no_color = settings.color_disabled
         self._out = Console(no_color=no_color, highlight=False)
         self._err = Console(stderr=True, no_color=no_color, highlight=False)
@@ -79,32 +127,60 @@ class Printer:
             grid.add_row(Text(str(key)), Text(str(value)))
         self._out.print(grid)
 
-    def records(self, rows: list[dict[str, str]], styles: dict[str, str] | None = None) -> None:
+    def records(
+        self,
+        rows: list[dict[str, str]],
+        styles: dict[str, str] | None = None,
+        *,
+        animate: bool = False,
+    ) -> None:
         """Emit a list of flat records: JSON/YAML as a list, table as one row each.
 
         `styles` maps a cell value to a Rich style (e.g. a status word to a colour).
+        On a colour terminal each status gets a ✔ / ! / ✘ glyph; with `animate` (and not
+        `--quiet`) the rows resolve one by one from a spinner to that glyph.
         """
         if self._structured(rows):
             return
         styles = styles or {}
-        grid = Table.grid(padding=(0, 3))
-        grid.add_column(no_wrap=True)
-        grid.add_column(no_wrap=True)
-        grid.add_column(overflow="fold")
-        for row in rows:
-            name, status, detail, fix = (row[k] for k in ("name", "status", "detail", "fix"))
-            message = Text(detail)
-            if fix:
-                message.append(f"\nfix: {fix}", style=MUTED)
-            grid.add_row(Text(name), Text(status, style=styles.get(status, "")), message)
-        self._out.print(grid)
+        glyphs = self._out.is_terminal and not self.settings.color_disabled
+        if animate and glyphs and not self.settings.quiet:
+            self._animate_records(rows, styles)
+        else:
+            self._out.print(_records_grid(rows, styles, resolved=len(rows), tick=0, glyphs=glyphs))
 
-    def banner(self) -> None:
-        """Startup banner on stderr; only for human-readable, non-quiet runs."""
+    def _animate_records(self, rows: list[dict[str, str]], styles: dict[str, str]) -> None:
+        """Resolve rows top to bottom; the final frame is exactly the static table."""
+        spinning = (
+            _records_grid(rows, styles, resolved, tick, True)
+            for resolved in range(len(rows))
+            for tick in range(_SPIN_TICKS)
+        )
+        final = _records_grid(rows, styles, len(rows), 0, True)
+        play(self._out, chain(spinning, [final]), delay=_SPIN_DELAY, sleep=self._sleep)
+
+    def banner(self, *, animate: bool = False) -> None:
+        """Startup banner on stderr; only for human-readable, non-quiet runs.
+
+        Shown only when stderr is a terminal. With `animate`, it plays a short reveal,
+        but only with colour enabled.
+        """
         if self.settings.quiet or self.settings.output is not OutputFormat.TABLE:
             return
-        self._err.print(banner(__version__))
+        if not self._err.is_terminal:
+            return
+        if animate and not self.settings.color_disabled:
+            self._animate_banner()
+        else:
+            self._err.print(banner(__version__))
         self._err.print()
+
+    def _animate_banner(self) -> None:
+        """Play the reveal on stderr; ends on exactly the static banner."""
+        frames = (
+            banner_frame(__version__, step / _REVEAL_FRAMES) for step in range(_REVEAL_FRAMES + 1)
+        )
+        play(self._err, frames, delay=_FRAME_DELAY, sleep=self._sleep)
 
     def info(self, message: str) -> None:
         """Progress or log line on stderr; suppressed by `--quiet`."""
