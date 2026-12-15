@@ -52,8 +52,8 @@ class Printer:
         self._out = Console(no_color=no_color, highlight=False)
         self._err = Console(stderr=True, no_color=no_color, highlight=False)
 
-    def result(self, data: dict[str, Any]) -> None:
-        """Emit a result on stdout in the selected format."""
+    def _structured(self, data: Any) -> bool:
+        """Emit `data` as JSON or YAML when selected. Returns False for table output."""
         fmt = self.settings.output
         if fmt is OutputFormat.JSON:
             self._out.print(json.dumps(data, indent=2, default=str), markup=False, soft_wrap=True)
@@ -65,12 +65,39 @@ class Printer:
             yaml.dump(json.loads(json.dumps(data, default=str)), buf)
             self._out.print(buf.getvalue().rstrip("\n"), markup=False, soft_wrap=True)
         else:
-            grid = Table.grid(padding=(0, 3))
-            grid.add_column(style=MUTED, no_wrap=True)
-            grid.add_column()
-            for key, value in data.items():
-                grid.add_row(Text(str(key)), Text(str(value)))
-            self._out.print(grid)
+            return False
+        return True
+
+    def result(self, data: dict[str, Any]) -> None:
+        """Emit a result on stdout in the selected format."""
+        if self._structured(data):
+            return
+        grid = Table.grid(padding=(0, 3))
+        grid.add_column(style=MUTED, no_wrap=True)
+        grid.add_column()
+        for key, value in data.items():
+            grid.add_row(Text(str(key)), Text(str(value)))
+        self._out.print(grid)
+
+    def records(self, rows: list[dict[str, str]], styles: dict[str, str] | None = None) -> None:
+        """Emit a list of flat records: JSON/YAML as a list, table as one row each.
+
+        `styles` maps a cell value to a Rich style (e.g. a status word to a colour).
+        """
+        if self._structured(rows):
+            return
+        styles = styles or {}
+        grid = Table.grid(padding=(0, 3))
+        grid.add_column(no_wrap=True)
+        grid.add_column(no_wrap=True)
+        grid.add_column(overflow="fold")
+        for row in rows:
+            name, status, detail, fix = (row[k] for k in ("name", "status", "detail", "fix"))
+            message = Text(detail)
+            if fix:
+                message.append(f"\nfix: {fix}", style=MUTED)
+            grid.add_row(Text(name), Text(status, style=styles.get(status, "")), message)
+        self._out.print(grid)
 
     def banner(self) -> None:
         """Startup banner on stderr; only for human-readable, non-quiet runs."""

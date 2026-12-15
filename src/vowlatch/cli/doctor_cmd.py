@@ -1,0 +1,62 @@
+"""`vow doctor`: thin CLI wrapper over the doctor checks."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Annotated
+
+import typer
+
+from vowlatch.cli.help import VowCommand
+from vowlatch.cli.options import NoColorOpt, OutputOpt, QuietOpt, VerboseOpt, apply_shared
+from vowlatch.cli.theme import BROKEN, KEPT, UNDECIDED
+from vowlatch.core.exit_codes import ExitCode, UsageError, VerdictExit
+from vowlatch.services.doctor import Status, exit_code_for, run_checks, to_records
+from vowlatch.services.doctor_checks import build_checks, vow_yaml_problem
+
+PathArg = Annotated[
+    Path,
+    typer.Argument(help="Project directory to check. Defaults to the current one."),
+]
+ConnectOpt = Annotated[
+    bool,
+    typer.Option("--connect", help="Send one test turn to the agent (arrives in a later release)."),
+]
+
+_STATUS_STYLES = {
+    Status.PASS.value: KEPT,
+    Status.WARN.value: UNDECIDED,
+    Status.FAIL.value: BROKEN,
+}
+
+
+def doctor_command(
+    ctx: typer.Context,
+    path: PathArg = Path("."),
+    connect: ConnectOpt = False,
+    output: OutputOpt = None,
+    quiet: QuietOpt = False,
+    verbose: VerboseOpt = False,
+    no_color: NoColorOpt = False,
+) -> None:
+    """Check Python, project files, schemas, the agent adapter and writable storage."""
+    printer = apply_shared(ctx, output, quiet, verbose, no_color)
+    if not path.is_dir():
+        raise UsageError(f"{path} is not a directory")
+    if connect:
+        printer.info("--connect is not available yet; running offline checks only")
+    printer.info(f"checking {path}")
+
+    results = run_checks(build_checks(path))
+    printer.records(to_records(results), _STATUS_STYLES)
+
+    problem = vow_yaml_problem(path)
+    if problem is not None:
+        raise UsageError(problem)
+    if exit_code_for(results) is not ExitCode.OK:
+        raise VerdictExit(ExitCode.ENVIRONMENT_FAILURE, "one or more checks failed")
+
+
+def register(app: typer.Typer) -> None:
+    """Attach `doctor` to the root app."""
+    app.command("doctor", cls=VowCommand)(doctor_command)

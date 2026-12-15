@@ -117,7 +117,7 @@ That makes CI one step:
 - run: vow stamp check --trial latest
 ```
 
-## Try it: `vow init`
+## Try it: `vow init` and `vow doctor`
 
 ```
 vow init my-agent        # writes vow.yaml, charter.yaml, gate.yaml, cases/example.yaml, .gitignore, .vowlatch/
@@ -125,6 +125,13 @@ vow init my-agent -o json   # lists created and skipped paths
 ```
 
 Running it again is safe: existing files are skipped and never overwritten. The generated `.gitignore` keeps the `.vowlatch/` state folder out of Git.
+
+```
+vow doctor my-agent         # checks Python, files, versions, adapter target, writable state
+vow doctor my-agent -o json # [{name, status, detail, fix}]
+```
+
+Each check is `pass`, `warn` or `fail`, with a fix for anything that isn't a pass. It works offline and never runs your code. A fresh project warns until `agent.target` in `vow.yaml` points at your agent. Exit 0 if nothing failed, 3 if `vow.yaml` is missing or invalid, 4 for any other fail.
 
 ## Roadmap
 
