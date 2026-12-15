@@ -1,0 +1,102 @@
+"""Root Typer app `vow` and the process entry point."""
+
+from __future__ import annotations
+
+import sys
+
+import typer
+
+from vowlatch import __version__
+from vowlatch.cli.help import VowGroup
+from vowlatch.cli.options import NoColorOpt, OutputOpt, QuietOpt, VerboseOpt, apply_shared
+from vowlatch.cli.output import OutputFormat, Printer, Settings
+from vowlatch.core.exit_codes import ExitCode, VowError
+
+_PARSER_USAGE_STATUS = 2
+
+GROUPS: dict[str, str] = {
+    "draft": "Draft: write and lint charters and cases.",
+    "probe": "Probe: explore how an agent behaves.",
+    "pin": "Pin: save reference behaviour.",
+    "trial": "Trial: run cases against an agent.",
+    "stamp": "Stamp: record signed results.",
+    "watch": "Watch: monitor an agent over time.",
+    "mend": "Mend: fix broken promises.",
+}
+
+app = typer.Typer(
+    name="vow",
+    help="Test AI agents against the promises in a charter.",
+    no_args_is_help=True,
+    add_completion=False,
+    pretty_exceptions_enable=False,
+    cls=VowGroup,
+)
+
+
+def _version_callback(value: bool) -> None:
+    if value:
+        typer.echo(f"vow {__version__}")
+        raise typer.Exit()
+
+
+@app.callback()
+def root(
+    ctx: typer.Context,
+    output: OutputOpt = None,
+    quiet: QuietOpt = False,
+    verbose: VerboseOpt = False,
+    no_color: NoColorOpt = False,
+    version: bool = typer.Option(
+        False, "--version", callback=_version_callback, is_eager=True, help="Show version."
+    ),
+) -> None:
+    """Shared options for every command."""
+    del version
+    ctx.obj = Settings(output=OutputFormat.TABLE)
+    apply_shared(ctx, output, quiet, verbose, no_color)
+
+
+def _make_group(name: str, help_text: str) -> typer.Typer:
+    group = typer.Typer(name=name, help=help_text, no_args_is_help=True, cls=VowGroup)
+
+    @group.callback()
+    def group_callback(
+        ctx: typer.Context,
+        output: OutputOpt = None,
+        quiet: QuietOpt = False,
+        verbose: VerboseOpt = False,
+        no_color: NoColorOpt = False,
+    ) -> None:
+        apply_shared(ctx, output, quiet, verbose, no_color)
+
+    group_callback.__doc__ = help_text
+    return group
+
+
+for _name, _help in GROUPS.items():
+    app.add_typer(_make_group(_name, _help), name=_name)
+
+
+def run(argv: list[str] | None = None) -> int:
+    """Run the CLI and translate every error into a documented exit code.
+
+    Commands must signal outcomes by raising `VowError` subclasses, never
+    `typer.Exit(n)`: the parser reports usage errors as exit status 2, which
+    is remapped here to 3, so a bare 2 from a command would be misread.
+    """
+    printer = Printer(Settings())
+    try:
+        app(args=argv)
+    except SystemExit as exc:
+        code = exc.code if isinstance(exc.code, int) else int(ExitCode.ENVIRONMENT_FAILURE)
+        return int(ExitCode.USAGE_ERROR) if code == _PARSER_USAGE_STATUS else code
+    except VowError as exc:
+        printer.error(str(exc))
+        return int(exc.exit_code)
+    return int(ExitCode.OK)
+
+
+def main() -> None:
+    """Console-script entry point."""
+    sys.exit(run())
