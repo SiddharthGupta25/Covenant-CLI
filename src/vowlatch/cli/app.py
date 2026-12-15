@@ -8,6 +8,7 @@ import typer
 
 from vowlatch import __version__
 from vowlatch.cli.help import VowGroup
+from vowlatch.cli.init_cmd import register as register_init
 from vowlatch.cli.options import NoColorOpt, OutputOpt, QuietOpt, VerboseOpt, apply_shared
 from vowlatch.cli.output import OutputFormat, Printer, Settings
 from vowlatch.core.exit_codes import ExitCode, VowError
@@ -76,6 +77,8 @@ def _make_group(name: str, help_text: str) -> typer.Typer:
 
 for _name, _help in GROUPS.items():
     app.add_typer(_make_group(_name, _help), name=_name)
+
+register_init(app)
 
 
 def run(argv: list[str] | None = None) -> int:

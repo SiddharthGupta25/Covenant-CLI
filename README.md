@@ -10,7 +10,7 @@
 
 </div>
 
-> **Status: pre-alpha.** The CLI skeleton and its shared contract (options, output, exit codes) exist. The commands below are the planned design, not shipped behaviour. Progress is tracked in [`docs/progress.md`](docs/progress.md).
+> **Status: pre-alpha.** The CLI skeleton, its shared contract (options, output, exit codes) and `vow init` exist. The commands below are the planned design, not shipped behaviour. Progress is tracked in [`docs/progress.md`](docs/progress.md).
 
 ---
 
@@ -116,6 +116,15 @@ That makes CI one step:
 - run: vow trial run --repeat 5
 - run: vow stamp check --trial latest
 ```
+
+## Try it: `vow init`
+
+```
+vow init my-agent        # writes vow.yaml, charter.yaml, gate.yaml, cases/example.yaml, .gitignore, .vowlatch/
+vow init my-agent -o json   # lists created and skipped paths
+```
+
+Running it again is safe: existing files are skipped and never overwritten. The generated `.gitignore` keeps the `.vowlatch/` state folder out of Git.
 
 ## Roadmap
 
