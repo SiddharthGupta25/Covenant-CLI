@@ -7,16 +7,13 @@ keys as parameters for the plugin to validate later.
 
 from __future__ import annotations
 
-import re
 from typing import Annotated, Any, Literal
 
 from pydantic import ConfigDict, Field, field_validator
 from pydantic_core import InitErrorDetails, PydanticCustomError, ValidationError
 
+from covenant.core.identifiers import StableId
 from covenant.core.schema_base import CovenantModel
-
-_ID = re.compile(r"[a-z0-9][a-z0-9-]*")
-_ID_FIX = "Use lowercase letters, digits and hyphens, starting with a letter or digit."
 
 PromiseKind = Literal["must", "must_never", "should"]
 
@@ -37,21 +34,10 @@ class CheckSpec(CovenantModel):
 class Promise(CovenantModel):
     """A promise with a stable ID, a kind and the check that decides it."""
 
-    id: str
+    id: StableId
     kind: PromiseKind
     text: Annotated[str, Field(min_length=1)]
     check: CheckSpec
-
-    @field_validator("id")
-    @classmethod
-    def _stable_id(cls, value: str) -> str:
-        if not _ID.fullmatch(value):
-            raise PydanticCustomError(
-                "promise_id",
-                "Promise id must be lowercase words joined by hyphens.",
-                {"fix": _ID_FIX},
-            )
-        return value
 
 
 class Charter(CovenantModel):
