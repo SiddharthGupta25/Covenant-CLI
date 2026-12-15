@@ -28,6 +28,9 @@ def _field_path(loc: tuple[int | str, ...]) -> FieldPath:
 def _fix_for(error: ErrorDetails, path: FieldPath) -> str:
     kind = error["type"]
     leaf = path[-1] if path else "value"
+    custom_fix = (error.get("ctx") or {}).get("fix")
+    if isinstance(custom_fix, str):
+        return custom_fix
     if kind == "missing":
         return f"Add the required `{leaf}` key."
     if kind == "extra_forbidden":
