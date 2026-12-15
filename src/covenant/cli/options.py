@@ -6,7 +6,7 @@ from typing import Annotated
 
 import typer
 
-from vowlatch.cli.output import OutputFormat, Printer, Settings
+from covenant.cli.output import OutputFormat, Printer, Settings
 
 OutputOpt = Annotated[
     OutputFormat | None,

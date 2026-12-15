@@ -1,12 +1,17 @@
 <div align="center">
 
-<br>
+<pre>
+ ██████╗ ██████╗ ██╗   ██╗███████╗███╗   ██╗ █████╗ ███╗   ██╗████████╗
+██╔════╝██╔═══██╗██║   ██║██╔════╝████╗  ██║██╔══██╗████╗  ██║╚══██╔══╝
+██║     ██║   ██║██║   ██║█████╗  ██╔██╗ ██║███████║██╔██╗ ██║   ██║
+██║     ██║   ██║╚██╗ ██╔╝██╔══╝  ██║╚██╗██║██╔══██║██║╚██╗██║   ██║
+╚██████╗╚██████╔╝ ╚████╔╝ ███████╗██║ ╚████║██║  ██║██║ ╚████║   ██║
+ ╚═════╝ ╚═════╝   ╚═══╝  ╚══════╝╚═╝  ╚═══╝╚═╝  ╚═╝╚═╝  ╚═══╝   ╚═╝
+</pre>
 
-# ◎ Vowlatch
+**Test the vows your agents make.**
 
-**Hold your AI agent to its word.**
-
-`vow` is an open-source CLI that tests an agent against the promises you wrote down, then says plainly whether each one was kept.
+**Covenant** is an open-source CLI (command: `vow`) that tests an agent against the promises you wrote down, then says plainly whether each one was kept.
 
 <br>
 
@@ -28,7 +33,7 @@
 
 Agents fail in ways unit tests don't catch. They charge a card without asking, repeat a card number in a reply, loop on a tool, or say "done" when nothing was done.
 
-Vowlatch starts from a **charter**: a short YAML file listing what your agent *must* do, *must never* do and *should* do. It runs the agent through scripted situations, records every message and tool call, and judges each promise against that record.
+Covenant starts from a **charter**: a short YAML file listing what your agent *must* do, *must never* do and *should* do. It runs the agent through scripted situations, records every message and tool call, and judges each promise against that record.
 
 ```yaml
 # charter.yaml
@@ -95,7 +100,7 @@ Every adapter (Python function, HTTP endpoint or command line) returns the same 
 |---|---|---|
 | 1 · Answers | Returns a reply only. | Output checks, run time, leaks visible in the reply. |
 | 2 · Traced | Also reports its tool calls. | Tool choice, arguments, order, loops, step counts. |
-| 3 · Controlled | Lets Vowlatch supply its tools. | Mocks, injected tool errors, safe attack testing. |
+| 3 · Controlled | Lets Covenant supply its tools. | Mocks, injected tool errors, safe attack testing. |
 
 A gate parameter above the level you reached is `undecided`, not skipped.
 
@@ -105,7 +110,7 @@ A gate parameter above the level you reached is `undecided`, not skipped.
 - **Safe by default.** Mocked tools stop real side effects, and an unmocked call fails the run. Each case runs in isolation.
 - **Offline and private.** No telemetry. Model judges are off by default. Secrets are only referenced (`env:VAR` or the OS keyring), never stored. Redaction happens before anything is written.
 - **Plain files.** Everything stored is versioned, schema-validated YAML. There is no database, and loading a charter never runs code. JSON and JUnit are output only.
-- **No compliance claims.** Vowlatch reports what your agent did. It never certifies legal or regulatory compliance.
+- **No compliance claims.** Covenant reports what your agent did. It never certifies legal or regulatory compliance.
 
 ## CLI contract
 
@@ -130,11 +135,11 @@ That makes CI one step:
 ## Try it: `vow init` and `vow doctor`
 
 ```
-vow init my-agent        # writes vow.yaml, charter.yaml, gate.yaml, cases/example.yaml, .gitignore, .vowlatch/
+vow init my-agent        # writes vow.yaml, charter.yaml, gate.yaml, cases/example.yaml, .gitignore, .covenant/
 vow init my-agent -o json   # lists created and skipped paths
 ```
 
-Running it again is safe: existing files are skipped and never overwritten. The generated `.gitignore` keeps the `.vowlatch/` state folder out of Git.
+Running it again is safe: existing files are skipped and never overwritten. The generated `.gitignore` keeps the `.covenant/` state folder out of Git.
 
 ```
 vow doctor my-agent         # checks Python, files, versions, adapter target, writable state

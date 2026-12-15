@@ -8,9 +8,9 @@ from pathlib import Path
 
 import pytest
 
-from vowlatch.cli import app as app_module
-from vowlatch.core.exit_codes import ExitCode
-from vowlatch.services.init_templates import TEMPLATES
+from covenant.cli import app as app_module
+from covenant.core.exit_codes import ExitCode
+from covenant.services.init_templates import TEMPLATES
 
 EXPECTED_FILES = set(TEMPLATES)
 
@@ -26,7 +26,7 @@ def test_init_fresh_directory_json_lists_all_created(
     code, data = _run_json(tmp_path, capsys)
 
     assert code == ExitCode.OK
-    assert set(data["created"]) == EXPECTED_FILES | {".vowlatch/"}  # type: ignore[call-overload]
+    assert set(data["created"]) == EXPECTED_FILES | {".covenant/"}  # type: ignore[call-overload]
     assert data["skipped"] == []
 
 
@@ -125,7 +125,7 @@ def test_init_first_run_on_terminal_plays_animated_banner(
 
     err = capsys.readouterr().err
     assert _ERASE_LINE in err
-    assert "Test AI agents" in err
+    assert "Test the vows" in err
 
 
 def test_init_rerun_on_terminal_shows_static_banner(
@@ -138,4 +138,4 @@ def test_init_rerun_on_terminal_shows_static_banner(
 
     err = capsys.readouterr().err
     assert _ERASE_LINE not in err
-    assert "Test AI agents" in err
+    assert "Test the vows" in err

@@ -11,10 +11,10 @@ from typing import Any, NoReturn
 
 import pytest
 
-from vowlatch.cli import app as app_module
-from vowlatch.core.exit_codes import ExitCode
-from vowlatch.services.init_templates import STATE_DIR
-from vowlatch.services.init_writer import init_project
+from covenant.cli import app as app_module
+from covenant.core.exit_codes import ExitCode
+from covenant.services.init_templates import STATE_DIR
+from covenant.services.init_writer import init_project
 
 CHECK_NAMES = [
     "python_version",

@@ -7,11 +7,11 @@ from typing import Annotated, Any
 
 import typer
 
-from vowlatch.cli.help import VowCommand
-from vowlatch.cli.options import NoColorOpt, OutputOpt, QuietOpt, VerboseOpt, apply_shared
-from vowlatch.cli.output import OutputFormat
-from vowlatch.services.init_plan import Action, EntryKind, PlanEntry
-from vowlatch.services.init_writer import init_project
+from covenant.cli.help import VowCommand
+from covenant.cli.options import NoColorOpt, OutputOpt, QuietOpt, VerboseOpt, apply_shared
+from covenant.cli.output import OutputFormat
+from covenant.services.init_plan import Action, EntryKind, PlanEntry
+from covenant.services.init_writer import init_project
 
 PathArg = Annotated[
     Path,

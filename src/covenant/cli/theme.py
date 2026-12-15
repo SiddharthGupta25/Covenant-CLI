@@ -12,19 +12,34 @@ MUTED = "grey50"
 KEPT = "green"
 BROKEN = "red"
 UNDECIDED = "yellow"
-TAGLINE = "Test AI agents against the promises in a charter."
+TAGLINE = "Test the vows your agents make."
 
-# Two rows of half-block letters: "vow" bright, "latch" muted.
-_VOW = ("█ █ █▀█ █   █", "▀▄▀ █▄█ ▀▄▀▄▀")
-_LATCH = ("█   ▄▀█ ▀█▀ █▀▀ █ █", "█▄▄ █▀█  █  █▄▄ █▀█")
-
-# Four-row concentric-ring icon shown beside the wordmark.
-_ICON = (" ▄▀▀▀▀▄ ", "█ █▀▀█ █", "█ █▄▄█ █", " ▀▄▄▄▄▀ ")
-_WORDMARK_ROW = 1  # wordmark occupies icon rows 1-2; subtitle sits on the last row
+# Six-row block letters spelling "COVENANT"; the box-drawing characters form the drop shadow.
+_LETTERS: tuple[tuple[str, ...], ...] = (
+    (" ██████╗", "██╔════╝", "██║     ", "██║     ", "╚██████╗", " ╚═════╝"),
+    (" ██████╗ ", "██╔═══██╗", "██║   ██║", "██║   ██║", "╚██████╔╝", " ╚═════╝ "),
+    ("██╗   ██╗", "██║   ██║", "██║   ██║", "╚██╗ ██╔╝", " ╚████╔╝ ", "  ╚═══╝  "),
+    ("███████╗", "██╔════╝", "█████╗  ", "██╔══╝  ", "███████╗", "╚══════╝"),
+    ("███╗   ██╗", "████╗  ██║", "██╔██╗ ██║", "██║╚██╗██║", "██║ ╚████║", "╚═╝  ╚═══╝"),
+    (" █████╗ ", "██╔══██╗", "███████║", "██╔══██║", "██║  ██║", "╚═╝  ╚═╝"),
+    ("███╗   ██╗", "████╗  ██║", "██╔██╗ ██║", "██║╚██╗██║", "██║ ╚████║", "╚═╝  ╚═══╝"),
+    ("████████╗", "╚══██╔══╝", "   ██║   ", "   ██║   ", "   ██║   ", "   ╚═╝   "),
+)
+# One colour per letter, sweeping from magenta (the accent) to cyan (the reveal shimmer).
+_LETTER_COLOURS = (
+    "#ff4fd8",
+    "#e85cf0",
+    "#c46cff",
+    "#9a7bff",
+    "#7a8cff",
+    "#5aa0ff",
+    "#45b8ff",
+    "#35d0ff",
+)
 
 # Colours of the shimmer at the leading edge of the startup reveal, newest character first.
 _SHIMMER = ("bold bright_white", "bold bright_cyan", "cyan", "bright_blue")
-_REVEAL_STAGGER = 3  # columns each row lags behind the one above, giving a diagonal sweep
+_REVEAL_STAGGER = 2  # columns each row lags behind the one above, giving a diagonal sweep
 
 _STATUS_GLYPHS = {"pass": "✔", "warn": "!", "fail": "✘"}
 SPINNER_FRAMES = ("⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏")
@@ -38,33 +53,28 @@ _VERDICTS: dict[str, tuple[str, str, str]] = {
 
 
 def wordmark() -> Text:
-    """The two-row block-letter logo."""
+    """The six-row "COVENANT" block-letter logo, one gradient colour per letter.
+
+    Solid blocks are bold; the box-drawing shadow is dimmed to give the letters depth.
+    """
     text = Text()
-    for row, (vow, latch) in enumerate(zip(_VOW, _LATCH, strict=True)):
-        text.append(vow, style=f"bold {ACCENT}")
-        text.append("  ")
-        text.append(latch, style=MUTED)
-        if row == 0:
+    for row in range(len(_LETTERS[0])):
+        for letter, colour in zip(_LETTERS, _LETTER_COLOURS, strict=True):
+            for char in letter[row]:
+                if char == "█":
+                    text.append(char, style=f"bold {colour}")
+                else:
+                    text.append(char, style=f"dim {colour}" if char != " " else None)
+        if row < len(_LETTERS[0]) - 1:
             text.append("\n")
     return text
 
 
 def logo_header(subtitle: str) -> Text:
-    """Ring icon beside the wordmark, with `subtitle` on the bottom row."""
-    last = len(_ICON) - 1
-    text = Text()
-    for row, icon in enumerate(_ICON):
-        text.append(icon, style=f"bold {ACCENT}")
-        text.append("   ")
-        word_row = row - _WORDMARK_ROW
-        if 0 <= word_row < len(_VOW):
-            text.append(_VOW[word_row], style=f"bold {ACCENT}")
-            text.append("  ")
-            text.append(_LATCH[word_row], style=MUTED)
-        elif row == last:
-            text.append(subtitle, style=MUTED)
-        if row < last:
-            text.append("\n")
+    """The wordmark with `subtitle` on its own muted row underneath."""
+    text = wordmark()
+    text.append("\n")
+    text.append(subtitle, style=MUTED)
     return text
 
 

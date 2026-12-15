@@ -6,9 +6,9 @@ import os
 from dataclasses import replace
 from pathlib import Path
 
-from vowlatch.core.exit_codes import EnvironmentFailure
-from vowlatch.services.init_plan import Action, EntryKind, InitPlan, PlanEntry, plan_init
-from vowlatch.services.init_templates import STATE_DIR, TEMPLATES
+from covenant.core.exit_codes import EnvironmentFailure
+from covenant.services.init_plan import Action, EntryKind, InitPlan, PlanEntry, plan_init
+from covenant.services.init_templates import STATE_DIR, TEMPLATES
 
 
 def existing_paths(root: Path) -> set[Path]:

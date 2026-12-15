@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from vowlatch.core.exit_codes import ExitCode
-from vowlatch.services.doctor import (
+from covenant.core.exit_codes import ExitCode
+from covenant.services.doctor import (
     CheckResult,
     Status,
     exit_code_for,

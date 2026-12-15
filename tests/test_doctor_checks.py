@@ -8,8 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from vowlatch.services.doctor import Status
-from vowlatch.services.doctor_checks import (
+from covenant.services.doctor import Status
+from covenant.services.doctor_checks import (
     check_adapter_import,
     check_expected_files,
     check_python_version,
@@ -17,8 +17,8 @@ from vowlatch.services.doctor_checks import (
     check_writable_state,
     load_vow_config,
 )
-from vowlatch.services.init_templates import STATE_DIR
-from vowlatch.services.init_writer import init_project
+from covenant.services.init_templates import STATE_DIR
+from covenant.services.init_writer import init_project
 
 
 @pytest.fixture

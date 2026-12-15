@@ -7,12 +7,12 @@ from typing import Annotated
 
 import typer
 
-from vowlatch.cli.help import VowCommand
-from vowlatch.cli.options import NoColorOpt, OutputOpt, QuietOpt, VerboseOpt, apply_shared
-from vowlatch.cli.theme import BROKEN, KEPT, UNDECIDED
-from vowlatch.core.exit_codes import ExitCode, UsageError, VerdictExit
-from vowlatch.services.doctor import Status, exit_code_for, run_checks, to_records
-from vowlatch.services.doctor_checks import build_checks, vow_yaml_problem
+from covenant.cli.help import VowCommand
+from covenant.cli.options import NoColorOpt, OutputOpt, QuietOpt, VerboseOpt, apply_shared
+from covenant.cli.theme import BROKEN, KEPT, UNDECIDED
+from covenant.core.exit_codes import ExitCode, UsageError, VerdictExit
+from covenant.services.doctor import Status, exit_code_for, run_checks, to_records
+from covenant.services.doctor_checks import build_checks, vow_yaml_problem
 
 PathArg = Annotated[
     Path,

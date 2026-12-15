@@ -11,9 +11,9 @@ import pytest
 import typer
 from typer.testing import CliRunner
 
-from vowlatch.cli import app as app_module
-from vowlatch.cli.options import NoColorOpt, OutputOpt, QuietOpt, VerboseOpt, apply_shared
-from vowlatch.core.exit_codes import ExitCode, UsageError, VerdictExit
+from covenant.cli import app as app_module
+from covenant.cli.options import NoColorOpt, OutputOpt, QuietOpt, VerboseOpt, apply_shared
+from covenant.core.exit_codes import ExitCode, UsageError, VerdictExit
 
 runner = CliRunner()
 
@@ -121,7 +121,7 @@ def test_run_help_returns_ok() -> None:
 
 def test_core_package_never_imports_cli_or_services() -> None:
     core = Path(app_module.__file__).parents[1] / "core"
-    forbidden = {"vowlatch.cli", "vowlatch.services"}
+    forbidden = {"covenant.cli", "covenant.services"}
     for path in core.rglob("*.py"):
         for node in ast.walk(ast.parse(path.read_text())):
             if isinstance(node, ast.ImportFrom) and node.module:
