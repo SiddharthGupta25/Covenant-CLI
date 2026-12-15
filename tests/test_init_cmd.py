@@ -112,3 +112,30 @@ def test_init_path_is_a_file_exits_environment_failure(
 
     assert code == ExitCode.ENVIRONMENT_FAILURE
     assert "cannot write" in capsys.readouterr().err
+
+
+# Live redraws erase the previous frame; a static banner never emits this sequence.
+_ERASE_LINE = "\x1b[2K"
+
+
+def test_init_first_run_on_terminal_plays_animated_banner(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], fake_terminal: None
+) -> None:
+    app_module.run(["init", str(tmp_path)])
+
+    err = capsys.readouterr().err
+    assert _ERASE_LINE in err
+    assert "Test AI agents" in err
+
+
+def test_init_rerun_on_terminal_shows_static_banner(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], fake_terminal: None
+) -> None:
+    app_module.run(["init", str(tmp_path)])
+    capsys.readouterr()
+
+    app_module.run(["init", str(tmp_path)])
+
+    err = capsys.readouterr().err
+    assert _ERASE_LINE not in err
+    assert "Test AI agents" in err

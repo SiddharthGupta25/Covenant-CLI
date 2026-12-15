@@ -189,7 +189,7 @@ def test_verdict_labels_align_across_verdicts(capsys: pytest.CaptureFixture[str]
 
 
 def test_banner_writes_wordmark_tagline_and_version_to_stderr(
-    capsys: pytest.CaptureFixture[str],
+    capsys: pytest.CaptureFixture[str], fake_terminal: None
 ) -> None:
     Printer(Settings()).banner()
 
@@ -209,8 +209,108 @@ def test_banner_writes_wordmark_tagline_and_version_to_stderr(
     ],
 )
 def test_banner_is_suppressed_for_quiet_and_machine_formats(
-    capsys: pytest.CaptureFixture[str], settings: Settings
+    capsys: pytest.CaptureFixture[str], fake_terminal: None, settings: Settings
 ) -> None:
     Printer(settings).banner()
+
+    assert capsys.readouterr().err == ""
+
+
+def test_banner_on_terminal_animates_and_ends_on_static_banner(
+    capsys: pytest.CaptureFixture[str], fake_terminal: None
+) -> None:
+    delays: list[float] = []
+
+    Printer(Settings(), sleep=delays.append).banner(animate=True)
+
+    captured = capsys.readouterr()
+    assert len(delays) > 1
+    assert "Test AI agents" in captured.err
+    assert captured.out == ""
+
+
+def test_banner_with_no_color_on_terminal_skips_animation(
+    capsys: pytest.CaptureFixture[str], fake_terminal: None
+) -> None:
+    delays: list[float] = []
+
+    Printer(Settings(no_color=True), sleep=delays.append).banner(animate=True)
+
+    assert delays == []
+    assert "Test AI agents" in capsys.readouterr().err
+
+
+def test_banner_on_terminal_is_static_unless_animation_requested(
+    capsys: pytest.CaptureFixture[str], fake_terminal: None
+) -> None:
+    delays: list[float] = []
+
+    Printer(Settings(), sleep=delays.append).banner()
+
+    assert delays == []
+    assert "Test AI agents" in capsys.readouterr().err
+
+
+_ROWS = [
+    {"name": "a", "status": "pass", "detail": "fine", "fix": ""},
+    {"name": "b", "status": "fail", "detail": "broke", "fix": "do x"},
+]
+_STYLES = {"pass": "green", "fail": "red"}
+
+
+def test_records_animate_on_terminal_resolve_to_glyphs(
+    capsys: pytest.CaptureFixture[str], fake_terminal: None
+) -> None:
+    delays: list[float] = []
+
+    Printer(Settings(), sleep=delays.append).records(_ROWS, _STYLES, animate=True)
+
+    out = capsys.readouterr().out
+    assert len(delays) == 6
+    assert "✔ pass" in out
+    assert "✘ fail" in out
+    assert "fix: do x" in out
+
+
+def test_records_on_terminal_without_animate_prints_glyphs_without_delay(
+    capsys: pytest.CaptureFixture[str], fake_terminal: None
+) -> None:
+    delays: list[float] = []
+
+    Printer(Settings(), sleep=delays.append).records(_ROWS, _STYLES)
+
+    assert delays == []
+    assert "✔ pass" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("settings", [Settings(no_color=True), Settings(quiet=True)])
+def test_records_animation_is_skipped_for_no_color_and_quiet(
+    capsys: pytest.CaptureFixture[str], fake_terminal: None, settings: Settings
+) -> None:
+    delays: list[float] = []
+
+    Printer(settings, sleep=delays.append).records(_ROWS, _STYLES, animate=True)
+
+    out = capsys.readouterr().out
+    assert delays == []
+    assert "fine" in out
+    if settings.no_color:
+        assert "✔" not in out
+
+
+def test_records_when_piped_are_plain_words_without_glyphs(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    Printer(Settings()).records(_ROWS, _STYLES, animate=True)
+
+    out = capsys.readouterr().out
+    assert "pass" in out
+    assert "✔" not in out
+
+
+def test_banner_is_suppressed_when_stderr_is_not_a_terminal(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    Printer(Settings()).banner(animate=True)
 
     assert capsys.readouterr().err == ""

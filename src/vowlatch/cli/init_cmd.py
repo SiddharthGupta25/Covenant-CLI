@@ -44,7 +44,9 @@ def init_command(
     no_color: NoColorOpt = False,
 ) -> None:
     """Set up a project. Running it again changes nothing."""
-    printer = apply_shared(ctx, output, quiet, verbose, no_color)
+    # The animated banner is a one-off welcome for a project that has not been initialised.
+    first_init = not (path / "vow.yaml").exists()
+    printer = apply_shared(ctx, output, quiet, verbose, no_color, animate_banner=first_init)
     printer.info(f"initialising {path}")
     entries = init_project(path)
     as_table = printer.settings.output is OutputFormat.TABLE
