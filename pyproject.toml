@@ -1,7 +1,7 @@
 [project]
 name = "vowlatch"
 version = "0.1.0.dev0"
-description = "Test AI agents against the promises in a charter."
+description = "Test the vows your agents make."
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [

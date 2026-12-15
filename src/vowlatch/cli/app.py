@@ -12,6 +12,7 @@ from vowlatch.cli.help import VowGroup
 from vowlatch.cli.init_cmd import register as register_init
 from vowlatch.cli.options import NoColorOpt, OutputOpt, QuietOpt, VerboseOpt, apply_shared
 from vowlatch.cli.output import OutputFormat, Printer, Settings
+from vowlatch.cli.theme import TAGLINE
 from vowlatch.core.exit_codes import ExitCode, VowError
 
 _PARSER_USAGE_STATUS = 2
@@ -28,7 +29,7 @@ GROUPS: dict[str, str] = {
 
 app = typer.Typer(
     name="vow",
-    help="Test AI agents against the promises in a charter.",
+    help=TAGLINE,
     no_args_is_help=True,
     add_completion=False,
     pretty_exceptions_enable=False,

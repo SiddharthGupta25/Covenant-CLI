@@ -17,14 +17,18 @@ from vowlatch.cli.theme import (
 )
 
 
-def test_wordmark_has_two_rows() -> None:
-    assert len(wordmark().plain.splitlines()) == 2
+def test_wordmark_has_six_rows() -> None:
+    assert len(wordmark().plain.splitlines()) == 6
 
 
 def test_wordmark_rows_have_equal_width() -> None:
     rows = wordmark().plain.splitlines()
 
-    assert len(rows[0]) == len(rows[1])
+    assert len({len(row) for row in rows}) == 1
+
+
+def test_wordmark_fits_in_an_80_column_terminal() -> None:
+    assert len(wordmark().plain.splitlines()[0]) <= 80
 
 
 @pytest.mark.parametrize(
@@ -56,50 +60,24 @@ def test_accent_is_bright_magenta() -> None:
     assert ACCENT == "bright_magenta"
 
 
-def test_wordmark_vow_part_uses_accent_color() -> None:
-    assert any(ACCENT in str(span.style) for span in wordmark().spans)
+def test_wordmark_letters_use_distinct_gradient_colours() -> None:
+    colours = {str(span.style).split()[-1] for span in wordmark().spans}
+
+    assert len(colours) == 8
 
 
 def test_banner_contains_wordmark_tagline_and_version() -> None:
     plain = banner("1.2.3").plain
 
-    assert "Test AI agents against the promises in a charter." in plain
+    assert "Test the vows your agents make." in plain
     assert plain.endswith("v1.2.3")
 
 
-def test_logo_header_has_four_rows_with_icon_first() -> None:
+def test_logo_header_puts_subtitle_below_wordmark() -> None:
     rows = logo_header("sub").plain.splitlines()
 
-    assert len(rows) == 4
-    assert rows[0].startswith(" ▄▀▀▀▀▄ ")
-
-
-def test_logo_header_places_wordmark_beside_icon_and_subtitle_below() -> None:
-    rows = logo_header("sub").plain.splitlines()
-    word = wordmark().plain.splitlines()
-
-    assert word[0] in rows[1]
-    assert word[1] in rows[2]
-    assert rows[3].endswith("sub")
-
-
-def _icon(subtitle: str = "sub") -> list[str]:
-    return [row[:8] for row in logo_header(subtitle).plain.splitlines()]
-
-
-def test_logo_header_icon_is_mirrored_left_to_right() -> None:
-    assert all(row == row[::-1] for row in _icon())
-
-
-def test_logo_header_icon_is_mirrored_top_to_bottom() -> None:
-    swap = str.maketrans("▄▀", "▀▄")
-    icon = _icon()
-
-    assert [row.translate(swap) for row in icon] == icon[::-1]
-
-
-def test_logo_header_icon_rows_are_eight_cells_wide() -> None:
-    assert all(len(row) == 8 for row in _icon())
+    assert rows[:-1] == wordmark().plain.splitlines()
+    assert rows[-1] == "sub"
 
 
 def test_banner_frame_at_zero_progress_is_blank() -> None:
