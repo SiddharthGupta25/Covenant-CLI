@@ -11,6 +11,7 @@ from covenant.cli.help import VowCommand
 from covenant.cli.options import NoColorOpt, OutputOpt, QuietOpt, VerboseOpt, apply_shared
 from covenant.cli.theme import BROKEN, KEPT, UNDECIDED
 from covenant.core.exit_codes import ExitCode, UsageError, VerdictExit
+from covenant.services.connect import connect_result
 from covenant.services.doctor import Status, exit_code_for, run_checks, to_records
 from covenant.services.doctor_checks import build_checks, vow_yaml_problem
 
@@ -20,7 +21,9 @@ PathArg = Annotated[
 ]
 ConnectOpt = Annotated[
     bool,
-    typer.Option("--connect", help="Send one test turn to the agent (arrives in a later release)."),
+    typer.Option(
+        "--connect", help="Send one test turn to the agent (Python adapter only for now)."
+    ),
 ]
 
 _STATUS_STYLES = {
@@ -43,14 +46,14 @@ def doctor_command(
     printer = apply_shared(ctx, output, quiet, verbose, no_color)
     if not path.is_dir():
         raise UsageError(f"{path} is not a directory")
-    if connect:
-        printer.info("--connect is not available yet; running offline checks only")
     printer.info(f"checking {path}")
 
     results = run_checks(build_checks(path))
+    problem = vow_yaml_problem(path)
+    if connect and problem is None:
+        results = (*results, connect_result(path))
     printer.records(to_records(results), _STATUS_STYLES, animate=True)
 
-    problem = vow_yaml_problem(path)
     if problem is not None:
         raise UsageError(problem)
     if exit_code_for(results) is not ExitCode.OK:
