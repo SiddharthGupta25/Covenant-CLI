@@ -54,8 +54,36 @@ def _split_target(target: str) -> tuple[str, str]:
     return module, function
 
 
+def _takes_session(function: Callable[..., Any]) -> bool:
+    """True if `function` accepts `(message, session)`; False if only `(message)`.
+
+    Raises TypeError when it accepts neither. A signature that cannot be
+    inspected (some builtins) is assumed to take both.
+    """
+    try:
+        signature = inspect.signature(function)
+    except ValueError:
+        return True
+    try:
+        signature.bind("message", {})
+    except TypeError:
+        signature.bind("message")
+        return False
+    return True
+
+
+def _check_signature(target: str, function: Callable[..., Any]) -> None:
+    try:
+        _takes_session(function)
+    except TypeError as exc:
+        raise AdapterError(
+            f"{target!r} must accept (message) or (message, session), "
+            f"like `run(message, session) -> str`: {exc}"
+        ) from exc
+
+
 def _load(target: str) -> Callable[..., Any]:
-    """Import the target function and check it can take `(message, session)`."""
+    """Import the target function and check its signature."""
     module_name, function_name = _split_target(target)
     try:
         module = importlib.import_module(module_name)
@@ -68,14 +96,7 @@ def _load(target: str) -> Callable[..., Any]:
         raise AdapterError(f"Module {module_name!r} has no function {function_name!r}.")
     if not callable(function):
         raise AdapterError(f"{target!r} is not callable.")
-    try:
-        inspect.signature(function).bind("message", {})
-    except TypeError as exc:
-        raise AdapterError(
-            f"{target!r} must accept (message, session) like `run(message, session) -> str`: {exc}"
-        ) from exc
-    except ValueError:  # no introspectable signature (some builtins); try the call
-        pass
+    _check_signature(target, function)
     return function  # type: ignore[no-any-return]
 
 
@@ -91,14 +112,15 @@ class PythonAdapter:
         """Call the agent once. Exceptions it raises are recorded, not propagated."""
         with _isolated_process_state(self._project_dir):
             function = _load(self._target)
+            args: tuple[Any, ...] = (message, {}) if _takes_session(function) else (message,)
             started = self._clock()
             error: TraceError | None = None
             reply: str | None = None
             try:
                 if inspect.iscoroutinefunction(function):
-                    result = await function(message, {})
+                    result = await function(*args)
                 else:  # keep a blocking agent off the caller's event loop
-                    result = await asyncio.to_thread(function, message, {})
+                    result = await asyncio.to_thread(function, *args)
                     if inspect.isawaitable(result):
                         result = await result
             except Exception as exc:

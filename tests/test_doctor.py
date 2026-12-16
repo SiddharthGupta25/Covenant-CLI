@@ -433,7 +433,9 @@ def test_doctor_connect_unrunnable_agent_exits_4_without_traceback(
 ) -> None:
     init_project(tmp_path)
     if extra:
-        (tmp_path / "myagent.py").write_text("def run(m):\n    return 'hi'\n", encoding="utf-8")
+        (tmp_path / "myagent.py").write_text(
+            "def run(a, b, c):\n    return 'hi'\n", encoding="utf-8"
+        )
     _set_target(tmp_path, "python", "myagent:run")
 
     code, out, err = _doctor(capsys, str(tmp_path), "--connect", "--output", "json")

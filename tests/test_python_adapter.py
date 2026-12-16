@@ -92,9 +92,14 @@ def test_run_non_string_reply_is_recorded_as_error(tmp_path: Path) -> None:
     [
         ("nomodule:run", None, "Cannot import module 'nomodule'"),
         ("present:missing", "def run(m, s):\n    return ''\n", "no function 'missing'"),
-        ("present:run", "def run(only_one):\n    return ''\n", "must accept (message, session)"),
+        (
+            "present:run",
+            "def run(a, b, c):\n    return ''\n",
+            "must accept (message) or (message, session)",
+        ),
         ("present:run", "def run(m, s):\n    return ''\nrun = 3\n", "not callable"),
         ("present:run", "raise RuntimeError('at import')\n", "raised RuntimeError"),
+        ("present:run", "def run():\n    return ''\n", "must accept"),
         ("no_colon", None, "module:function"),
     ],
 )
@@ -180,3 +185,22 @@ def test_run_sync_agent_does_not_block_running_event_loop(tmp_path: Path) -> Non
     asyncio.run(scenario())
 
     assert ticks > 3
+
+
+@pytest.mark.parametrize(
+    "signature", ["message", "message, session=None", "*args", "msg: str, ctx: dict"]
+)
+def test_run_accepts_supported_signatures(tmp_path: Path, signature: str) -> None:
+    _write(tmp_path, "shape", f"def run({signature}):\n    return 'ok'\n")
+
+    trace = _run(PythonAdapter("shape:run", tmp_path))
+
+    assert trace.steps[-1].content == "ok"
+
+
+def test_run_one_argument_agent_gets_no_session(tmp_path: Path) -> None:
+    _write(tmp_path, "single", "def run(message):\n    return message[::-1]\n")
+
+    trace = _run(PythonAdapter("single:run", tmp_path))
+
+    assert trace.steps[-1].content == "olleh"
