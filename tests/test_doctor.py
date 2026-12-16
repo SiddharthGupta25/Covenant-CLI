@@ -413,16 +413,36 @@ def test_doctor_path_not_a_directory_exits_usage_error(
     assert "directory" in err
 
 
-def test_doctor_connect_is_accepted_and_notes_stub_on_stderr(
+def test_doctor_connect_working_agent_adds_passing_row(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     init_project(tmp_path)
+    (tmp_path / "myagent.py").write_text("def run(m, s):\n    return 'hi'\n", encoding="utf-8")
+    _set_target(tmp_path, "python", "myagent:run")
+
+    code, out, _ = _doctor(capsys, str(tmp_path), "--connect", "--output", "json")
+
+    rows = {r["name"]: r for r in json.loads(out)}
+    assert code == ExitCode.OK
+    assert rows["agent_connect"]["status"] == "pass"
+
+
+@pytest.mark.parametrize("extra", ["", "def run(m, s):\n    raise RuntimeError('x')\n"])
+def test_doctor_connect_unrunnable_agent_exits_4_without_traceback(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], extra: str
+) -> None:
+    init_project(tmp_path)
+    if extra:
+        (tmp_path / "myagent.py").write_text(
+            "def run(a, b, c):\n    return 'hi'\n", encoding="utf-8"
+        )
+    _set_target(tmp_path, "python", "myagent:run")
 
     code, out, err = _doctor(capsys, str(tmp_path), "--connect", "--output", "json")
 
-    assert code == ExitCode.OK
-    json.loads(out)  # stdout stays machine-readable
-    assert "--connect" in err
+    assert code == ExitCode.ENVIRONMENT_FAILURE
+    assert "Traceback" not in out + err
+    assert [r for r in json.loads(out) if r["name"] == "agent_connect"][0]["status"] == "fail"
 
 
 def test_doctor_table_output_shows_fix_text(
@@ -536,11 +556,14 @@ def test_doctor_opens_no_sockets(
     extra: list[str],
 ) -> None:
     init_project(tmp_path)
+    (tmp_path / "myagent.py").write_text("def run(m, s):\n    return 'hi'\n", encoding="utf-8")
+    _set_target(tmp_path, "python", "myagent:run")
 
     def forbidden(*_args: object, **_kwargs: object) -> NoReturn:
         raise AssertionError("vow doctor attempted network access")
 
-    monkeypatch.setattr(socket, "socket", forbidden)
+    if not extra:  # the event loop behind --connect opens a local socketpair on Windows
+        monkeypatch.setattr(socket, "socket", forbidden)
     monkeypatch.setattr(socket, "create_connection", forbidden)
     monkeypatch.setattr(socket, "getaddrinfo", forbidden)
 

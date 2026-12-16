@@ -25,18 +25,17 @@ _LETTERS: tuple[tuple[str, ...], ...] = (
     ("███╗   ██╗", "████╗  ██║", "██╔██╗ ██║", "██║╚██╗██║", "██║ ╚████║", "╚═╝  ╚═══╝"),
     ("████████╗", "╚══██╔══╝", "   ██║   ", "   ██║   ", "   ██║   ", "   ╚═╝   "),
 )
-# One colour per letter, sweeping from magenta (the accent) to cyan (the reveal shimmer).
+# One colour per letter: a candy rainbow from hot pink through orange, yellow and mint to sky blue.
 _LETTER_COLOURS = (
-    "#ff4fd8",
-    "#e85cf0",
-    "#c46cff",
-    "#9a7bff",
-    "#7a8cff",
-    "#5aa0ff",
-    "#45b8ff",
-    "#35d0ff",
+    "#ff3d81",
+    "#ff6b35",
+    "#ffb627",
+    "#f4e04d",
+    "#7bed9f",
+    "#2ee6c5",
+    "#38b6ff",
+    "#a66bff",
 )
-
 # Colours of the shimmer at the leading edge of the startup reveal, newest character first.
 _SHIMMER = ("bold bright_white", "bold bright_cyan", "cyan", "bright_blue")
 _REVEAL_STAGGER = 2  # columns each row lags behind the one above, giving a diagonal sweep
