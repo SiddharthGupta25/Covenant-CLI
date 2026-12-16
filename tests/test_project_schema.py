@@ -135,6 +135,8 @@ def test_project_config_literal_judge_api_key_is_rejected() -> None:
         ("run: {repeat: 0}", "run.repeat"),
         ("run: {concurrency: 0}", "run.concurrency"),
         ("tools: {a.b: {changes_state: maybe}}", "tools.a.b.changes_state"),
+        ("tools: {a.b: {}}", "tools.a.b.changes_state"),
+        ("tools: {a.b: {changes_state: true, mutates: true}}", "tools.a.b.mutates"),
         ("surprise: 1", "surprise"),
     ],
 )
