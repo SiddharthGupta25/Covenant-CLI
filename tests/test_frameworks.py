@@ -3,15 +3,19 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import sys
+import textwrap
 import types
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 import pytest
 
 from covenant.adapters.base import AdapterError
 from covenant.adapters.frameworks import langgraph_agent, openai_agent
+from covenant.adapters.python_adapter import PythonAdapter
 
 
 @dataclass
@@ -82,3 +86,80 @@ def test_openai_agent_sdk_missing_raises_adapter_error(monkeypatch: pytest.Monke
 
     with pytest.raises(AdapterError, match="openai-agents"):
         asyncio.run(openai_agent("AGENT")("hi"))
+
+
+# --- end to end through the Python adapter ------------------------------------------
+
+
+_WRAPPED_MODULE = """
+from types import SimpleNamespace
+from covenant.adapters.frameworks import langgraph_agent, openai_agent
+
+class Graph:
+    async def ainvoke(self, payload):
+        if payload["messages"][0][1] == "explode":
+            raise RuntimeError("graph failed")
+        return {"messages": [SimpleNamespace(content="pong")]}
+
+run = langgraph_agent(Graph())
+"""
+
+
+def test_wrapper_runs_through_python_adapter_into_a_trace(tmp_path: Path) -> None:
+    (tmp_path / "wrapped.py").write_text(_WRAPPED_MODULE, encoding="utf-8")
+
+    trace = asyncio.run(PythonAdapter("wrapped:run", tmp_path).run("ping"))
+
+    assert [(s.role, s.content) for s in trace.steps] == [("user", "ping"), ("assistant", "pong")]  # type: ignore[union-attr]
+    assert trace.errors == []
+
+
+def test_wrapper_framework_error_is_recorded_in_trace(tmp_path: Path) -> None:
+    (tmp_path / "wrapped.py").write_text(_WRAPPED_MODULE, encoding="utf-8")
+
+    trace = asyncio.run(PythonAdapter("wrapped:run", tmp_path).run("explode"))
+
+    assert [(e.kind, e.message) for e in trace.errors] == [("RuntimeError", "graph failed")]
+
+
+def test_openai_agent_runner_error_is_recorded_in_trace(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class Runner:
+        @staticmethod
+        async def run(agent: Any, message: str) -> Any:
+            raise TimeoutError("model timed out")
+
+    monkeypatch.setitem(sys.modules, "agents", types.SimpleNamespace(Runner=Runner))
+    (tmp_path / "oa.py").write_text(
+        textwrap.dedent(
+            "from covenant.adapters.frameworks import openai_agent\nrun = openai_agent(object())\n"
+        ),
+        encoding="utf-8",
+    )
+
+    trace = asyncio.run(PythonAdapter("oa:run", tmp_path).run("hi"))
+
+    assert [e.kind for e in trace.errors] == ["TimeoutError"]
+
+
+# --- opt-in: run only when the real library is installed ----------------------------
+
+
+def test_langgraph_agent_real_langgraph_graph_replies() -> None:
+    graph_mod = pytest.importorskip("langgraph.graph")
+    builder = graph_mod.StateGraph(graph_mod.MessagesState)
+    builder.add_node("reply", lambda state: {"messages": [("assistant", "pong")]})
+    builder.add_edge(graph_mod.START, "reply")
+    builder.add_edge("reply", graph_mod.END)
+
+    assert asyncio.run(langgraph_agent(builder.compile())("ping")) == "pong"
+
+
+def test_openai_agent_real_sdk_runner_matches_expected_shape() -> None:
+    agents = pytest.importorskip("agents")  # no model call: only the API shape we rely on
+
+    params = list(inspect.signature(agents.Runner.run).parameters)
+
+    assert inspect.iscoroutinefunction(agents.Runner.run)
+    assert params[:2] == ["starting_agent", "input"]
