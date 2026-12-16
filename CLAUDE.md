@@ -38,7 +38,7 @@ Before writing code, briefly state key assumptions or trade-offs if requirements
 
 ## Current state
 
-The project is in **early implementation**. It is a git repository (remote: `SiddharthGupta25/Covenant-CLI`, branches named `<issue>-<slice>-<topic>`, one PR per issue). S1 is done and S2 is in progress: the safe YAML loader (#7) and the schemas and settings resolver (#8) are merged, and `vow draft lint` with the schema-backed `vow doctor` (#9) is implemented on branch `9-s2-draft-lint`. Track detail in `docs/progress.md`.
+The project is in **early implementation**. It is a git repository (remote: `SiddharthGupta25/Covenant-CLI`, branches named `<issue>-<slice>-<topic>`, one PR per issue). S1 is done and S2 is in progress: the safe YAML loader (#7) and the schemas and settings resolver (#8) and `vow draft lint` with the schema-backed `vow doctor` (#9) are merged. Track detail in `docs/progress.md`.
 
 Layout:
 
