@@ -1,0 +1,46 @@
+"""`vow draft lint`: thin CLI wrapper over the lint service."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Annotated
+
+import typer
+
+from covenant.cli.help import VowCommand
+from covenant.cli.options import NoColorOpt, OutputOpt, QuietOpt, VerboseOpt, apply_shared
+from covenant.core.exit_codes import ExitCode, UsageError, VerdictExit
+from covenant.services.lint import lint_project
+
+PathArg = Annotated[
+    Path,
+    typer.Argument(help="Project directory to lint. Defaults to the current one."),
+]
+
+
+def lint_command(
+    ctx: typer.Context,
+    path: PathArg = Path("."),
+    output: OutputOpt = None,
+    quiet: QuietOpt = False,
+    verbose: VerboseOpt = False,
+    no_color: NoColorOpt = False,
+) -> None:
+    """Check vow.yaml, the charter, the gate and every case against their schemas."""
+    printer = apply_shared(ctx, output, quiet, verbose, no_color)
+    if not path.is_dir():
+        raise UsageError(f"{path} is not a directory")
+    printer.info(f"linting {path}")
+
+    report = lint_project(path)
+    printer.findings(report.to_records())
+
+    if not report.clean:
+        count = len(report.findings)
+        raise VerdictExit(ExitCode.USAGE_ERROR, f"{count} lint error{'s' if count != 1 else ''}")
+    printer.info("no problems found")
+
+
+def register(group: typer.Typer) -> None:
+    """Attach `lint` to the `draft` command group."""
+    group.command("lint", cls=VowCommand)(lint_command)

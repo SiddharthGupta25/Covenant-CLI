@@ -8,6 +8,7 @@ import typer
 
 from covenant import __version__
 from covenant.cli.doctor_cmd import register as register_doctor
+from covenant.cli.draft_cmd import register as register_lint
 from covenant.cli.help import VowGroup
 from covenant.cli.init_cmd import register as register_init
 from covenant.cli.options import NoColorOpt, OutputOpt, QuietOpt, VerboseOpt, apply_shared
@@ -78,7 +79,10 @@ def _make_group(name: str, help_text: str) -> typer.Typer:
 
 
 for _name, _help in GROUPS.items():
-    app.add_typer(_make_group(_name, _help), name=_name)
+    _group = _make_group(_name, _help)
+    if _name == "draft":
+        register_lint(_group)
+    app.add_typer(_group, name=_name)
 
 register_init(app)
 register_doctor(app)
