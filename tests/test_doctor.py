@@ -6,6 +6,7 @@ import json
 import os
 import socket
 import stat
+import sys
 from pathlib import Path
 from typing import Any, NoReturn
 
@@ -291,7 +292,9 @@ def test_check_writable_state_missing_dir_warns(tmp_path: Path) -> None:
     assert "vow init" in result.fix
 
 
-@pytest.mark.skipif(os.geteuid() == 0, reason="root ignores directory permissions")
+@pytest.mark.skipif(
+    sys.platform == "win32" or os.geteuid() == 0, reason="needs POSIX directory permissions"
+)
 def test_check_writable_state_readonly_dir_fails_with_fix(project: Path) -> None:
     state = project / STATE_DIR
     state.chmod(stat.S_IRUSR | stat.S_IXUSR)
@@ -476,7 +479,9 @@ def test_doctor_no_vow_yaml_reports_fail_with_init_fix_and_exits_3(
     assert "vow init" in checks["expected_files"]["fix"]
 
 
-@pytest.mark.skipif(os.geteuid() == 0, reason="root ignores directory permissions")
+@pytest.mark.skipif(
+    sys.platform == "win32" or os.geteuid() == 0, reason="needs POSIX directory permissions"
+)
 def test_doctor_unwritable_state_dir_reports_fail_with_chmod_fix_and_exits_4(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 from pathlib import Path, PurePosixPath
 
 import pytest
@@ -150,12 +151,17 @@ def test_init_project_partial_directory_creates_only_missing(tmp_path: Path) -> 
 
 
 def test_existing_paths_dangling_symlink_counts_as_existing(tmp_path: Path) -> None:
-    (tmp_path / "vow.yaml").symlink_to(tmp_path / "nowhere")
+    try:
+        (tmp_path / "vow.yaml").symlink_to(tmp_path / "nowhere")
+    except OSError as exc:  # Windows without Developer Mode or admin rights
+        pytest.skip(f"cannot create symlinks here: {exc.strerror or exc}")
 
     assert tmp_path / "vow.yaml" in existing_paths(tmp_path)
 
 
-@pytest.mark.skipif(os.geteuid() == 0, reason="root ignores directory permissions")
+@pytest.mark.skipif(
+    sys.platform == "win32" or os.geteuid() == 0, reason="needs POSIX directory permissions"
+)
 def test_init_project_read_only_directory_raises_environment_failure(tmp_path: Path) -> None:
     tmp_path.chmod(0o500)
     try:
@@ -294,7 +300,9 @@ def test_init_defaults_to_current_directory(
     assert (tmp_path / "vow.yaml").is_file()
 
 
-@pytest.mark.skipif(os.geteuid() == 0, reason="root ignores directory permissions")
+@pytest.mark.skipif(
+    sys.platform == "win32" or os.geteuid() == 0, reason="needs POSIX directory permissions"
+)
 def test_init_read_only_directory_exits_environment_failure(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

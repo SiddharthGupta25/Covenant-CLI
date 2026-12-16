@@ -30,7 +30,15 @@ def apply_plan(plan: InitPlan) -> tuple[PlanEntry, ...]:
 
 
 def init_project(root: Path) -> tuple[PlanEntry, ...]:
-    """Plan and apply `vow init` for `root`, creating `root` if needed."""
+    """Plan and apply `vow init` for `root`, creating `root` if needed.
+
+    Raises:
+        EnvironmentFailure: `root` exists but is not a directory. Checked up
+            front because on Windows `lexists` reports paths below a regular
+            file as present, which would make init skip everything and succeed.
+    """
+    if root.exists() and not root.is_dir():
+        raise EnvironmentFailure(f"cannot write {root}: not a directory")
     return apply_plan(plan_init(root, existing_paths(root)))
 
 
