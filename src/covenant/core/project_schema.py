@@ -13,6 +13,7 @@ from pydantic import Field, model_validator
 
 from covenant.core.schema_base import CovenantModel
 from covenant.core.secrets import SecretRef
+from covenant.core.tool_schema import ToolDeclaration
 
 _PYTHON_TARGET = re.compile(r"[A-Za-z_][\w.]*:[A-Za-z_]\w*")
 
@@ -39,12 +40,6 @@ class AgentConfig(CovenantModel):
         if self.headers and self.adapter != "http":
             raise ValueError("`headers` apply only to the http adapter.")
         return self
-
-
-class ToolConfig(CovenantModel):
-    """Whether calling a tool changes state in the outside world."""
-
-    changes_state: bool
 
 
 class Limits(CovenantModel):
@@ -91,7 +86,7 @@ class ProjectConfig(CovenantModel):
 
     version: int
     agent: AgentConfig
-    tools: dict[str, ToolConfig] = Field(default_factory=dict)
+    tools: dict[str, ToolDeclaration] = Field(default_factory=dict)
     limits: Limits = Field(default_factory=Limits)
     run: RunConfig = Field(default_factory=RunConfig)
     privacy: Privacy = Field(default_factory=Privacy)

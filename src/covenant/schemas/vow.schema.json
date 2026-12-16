@@ -190,7 +190,7 @@
       "title": "RunConfig",
       "type": "object"
     },
-    "ToolConfig": {
+    "ToolDeclaration": {
       "additionalProperties": false,
       "description": "Whether calling a tool changes state in the outside world.",
       "properties": {
@@ -202,7 +202,7 @@
       "required": [
         "changes_state"
       ],
-      "title": "ToolConfig",
+      "title": "ToolDeclaration",
       "type": "object"
     }
   },
@@ -234,7 +234,7 @@
     },
     "tools": {
       "additionalProperties": {
-        "$ref": "#/$defs/ToolConfig"
+        "$ref": "#/$defs/ToolDeclaration"
       },
       "title": "Tools",
       "type": "object"
