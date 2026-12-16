@@ -146,7 +146,23 @@ vow doctor my-agent         # checks Python, files, versions, adapter target, wr
 vow doctor my-agent -o json # [{name, status, detail, fix}]
 ```
 
-Each check is `pass`, `warn` or `fail`, with a fix for anything that isn't a pass. It works offline and never runs your code. A fresh project warns until `agent.target` in `vow.yaml` points at your agent. Exit 0 if nothing failed, 3 if `vow.yaml` is missing or invalid, 4 for any other fail.
+Each check is `pass`, `warn` or `fail`, with a fix for anything that isn't a pass. It works offline and never runs your code. A fresh project warns until `agent.target` in `vow.yaml` points at your agent. Exit 0 if nothing failed, 3 if `vow.yaml` is missing or invalid, 4 for any other fail. The `schemas_valid` check validates every project file against its schema, the same way `vow draft lint` does.
+
+## Try it: `vow draft lint`
+
+```
+vow draft lint my-agent         # validate vow.yaml, charter, gate and every case
+vow draft lint my-agent -o json # [{file, line, field, message, fix}]
+```
+
+Lint checks each file against its schema, then checks references between files: a case's `tests` must name promises in the charter, its `mocks` must name tools declared under `tools` in `vow.yaml`, and its `for_each` file must exist inside the project. Every problem gives the file, line, field and a fix, for example:
+
+```
+cases/search.yaml:3 [tests[1]]: unknown promise `no-card-in-repl` (not in charter.yaml)
+  fix: Did you mean `no-card-in-reply`?
+```
+
+It reads files only: no network calls, and none of your code is imported or run. Exit 0 when clean, 3 on any error. A fresh `vow init` project lints clean.
 
 ## Roadmap
 

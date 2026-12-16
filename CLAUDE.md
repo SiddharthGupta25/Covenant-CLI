@@ -1,7 +1,7 @@
 # CLAUDE.md
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
-Keep this file under ~200 lines. 
+Keep this file under ~200 lines.  
 
 ## System Prompt
 
@@ -38,7 +38,16 @@ Before writing code, briefly state key assumptions or trade-offs if requirements
 
 ## Current state
 
-This directory is **pre-implementation**. It is not a git repository yet and has no source code, `pyproject.toml`, tests or README. Only `docs/` exists:
+The project is in **early implementation**. It is a git repository (remote: `SiddharthGupta25/Covenant-CLI`, branches named `<issue>-<slice>-<topic>`, one PR per issue). S1 is done and S2 is in progress: the safe YAML loader (#7) and the schemas and settings resolver (#8) are merged, and `vow draft lint` with the schema-backed `vow doctor` (#9) is implemented on branch `9-s2-draft-lint`. Track detail in `docs/progress.md`.
+
+Layout:
+
+- `src/covenant/`: the package, laid out as `cli/` (Typer commands, output), `services/` (init, doctor, lint, settings, schema export) and `core/` (exit codes, YAML loader, validation, located errors, the four file schemas). Schemas are exported to `src/covenant/schemas/*.json`, and a drift test checks them.
+- `tests/`: pytest, with one file per area (`test_doctor.py`, `test_init.py`, `test_lint.py`, schema and loader tests).
+- `pyproject.toml`, `uv.lock`, `README.md` and `.github/workflows/ci.yml`.
+- Run checks with `uv run pytest`, `uv run ruff check src tests`, `uv run ruff format --check src tests` and `uv run mypy --strict src tests`. The suite must pass on Linux and Windows (CI runs both); a few tests skip on Windows, see `docs/progress.md`.
+
+Docs in `docs/`:
 
 - `docs/requirements.md`: the working spec, distilled from BRD v0.7. Read only the part your task needs.
 - `docs/examples.md`: intended YAML and Python file formats (`vow.yaml`, charter, case, gate, pin, trial, stamp). The published schemas will fix them. Parts of this file are duplicated, so check both copies before editing one.
@@ -68,6 +77,7 @@ Planned commands:
 - Exit codes: 0 all required promises kept, 1 a required promise broken, 2 undecided, 3 bad usage, config or charter, 4 agent, tool or environment failure, 5 ledger or bundle verification failure.
 - Settings resolve in this order: defaults, `vow.yaml`, environment, command options.
 - In mocked mode a call to an unmocked tool fails the run. Each case runs in an isolated context.
+- VowLatch has been renamed to covenant, although the docs still refer to VowLatch but you should use covenant in code everywhere the command vow remains the same for now 
 
 ## Build order
 

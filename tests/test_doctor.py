@@ -25,7 +25,7 @@ from covenant.services.doctor_checks import (
     check_adapter_import,
     check_expected_files,
     check_python_version,
-    check_versions_declared,
+    check_schemas_valid,
     check_writable_state,
     load_vow_config,
 )
@@ -158,41 +158,41 @@ def test_check_expected_files_missing_optional_only_warns(project: Path, missing
 # --- versions declared -------------------------------------------------------------
 
 
-def test_check_versions_declared_healthy_project_passes(project: Path) -> None:
-    assert check_versions_declared(project).status is Status.PASS
+def test_check_schemas_valid_healthy_project_passes(project: Path) -> None:
+    assert check_schemas_valid(project).status is Status.PASS
 
 
-def test_check_versions_declared_missing_version_fails_naming_file(project: Path) -> None:
+def test_check_schemas_valid_missing_version_fails_naming_file(project: Path) -> None:
     (project / "gate.yaml").write_text("parameters: {}\n", encoding="utf-8")
 
-    result = check_versions_declared(project)
+    result = check_schemas_valid(project)
 
     assert result.status is Status.FAIL
     assert "gate.yaml" in result.detail
     assert "version" in result.fix
 
 
-def test_check_versions_declared_invalid_yaml_fails(project: Path) -> None:
+def test_check_schemas_valid_invalid_yaml_fails(project: Path) -> None:
     (project / "charter.yaml").write_text("a: [unclosed\n", encoding="utf-8")
 
-    result = check_versions_declared(project)
+    result = check_schemas_valid(project)
 
     assert result.status is Status.FAIL
     assert "charter.yaml" in result.detail
 
 
-def test_check_versions_declared_custom_tag_is_rejected_not_executed(project: Path) -> None:
+def test_check_schemas_valid_custom_tag_is_rejected_not_executed(project: Path) -> None:
     (project / "cases" / "evil.yaml").write_text(
         "version: 1\nx: !!python/object/apply:os.getcwd []\n"
     )
 
-    result = check_versions_declared(project)
+    result = check_schemas_valid(project)
 
     assert result.status is Status.FAIL
 
 
-def test_check_versions_declared_no_files_skips_without_failing(tmp_path: Path) -> None:
-    assert check_versions_declared(tmp_path).status is Status.PASS
+def test_check_schemas_valid_no_files_skips_without_failing(tmp_path: Path) -> None:
+    assert check_schemas_valid(tmp_path).status is Status.PASS
 
 
 # --- adapter import ----------------------------------------------------------------
@@ -345,7 +345,7 @@ def test_doctor_json_records_have_stable_keys(
     assert [r["name"] for r in records] == [
         "python_version",
         "expected_files",
-        "versions_declared",
+        "schemas_valid",
         "adapter_import",
         "writable_state",
     ]
@@ -442,7 +442,7 @@ def test_doctor_table_output_shows_fix_text(
 CHECK_NAMES = [
     "python_version",
     "expected_files",
-    "versions_declared",
+    "schemas_valid",
     "adapter_import",
     "writable_state",
 ]

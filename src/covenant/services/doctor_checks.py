@@ -13,11 +13,11 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from ruamel.yaml import YAML
-from ruamel.yaml.error import YAMLError
-
+from covenant.core.located_error import ConfigError
+from covenant.core.yaml_loader import load_yaml_file
 from covenant.services.doctor import Check, CheckResult, Status
 from covenant.services.init_templates import STATE_DIR
+from covenant.services.lint import lint_project
 
 MIN_PYTHON = (3, 11)
 PLACEHOLDER_MODULE = "my_agent"
@@ -30,18 +30,12 @@ def _pass(name: str, detail: str) -> CheckResult:
     return CheckResult(name, Status.PASS, detail, "")
 
 
-def _read_yaml(path: Path) -> Any:
-    """Safe-mode load: custom tags raise instead of running code."""
-    return YAML(typ="safe").load(path.read_text(encoding="utf-8"))
-
-
 def load_vow_config(root: Path) -> Mapping[str, Any] | None:
-    """Return `vow.yaml` as a mapping, or None when absent. Raises on invalid YAML."""
+    """Return `vow.yaml` as a mapping, or None when absent. Raises ConfigError if unreadable."""
     path = root / "vow.yaml"
     if not path.is_file():
         return None
-    data = _read_yaml(path)
-    return data if isinstance(data, dict) else {}
+    return load_yaml_file(path, "vow.yaml").data
 
 
 def check_python_version(version: tuple[int, ...] | None = None) -> CheckResult:
@@ -91,31 +85,21 @@ def _yaml_files(root: Path) -> list[Path]:
     return found
 
 
-def check_versions_declared(root: Path) -> CheckResult:
-    """Each project YAML must parse safely and declare `version`.
+def check_schemas_valid(root: Path) -> CheckResult:
+    """Each project YAML must load safely and match its schema (VL-05, VL-13).
 
-    Full schema validation arrives in S2 (VL-05, VL-13).
+    Uses the same service as `vow draft lint`. Files that are missing are left
+    to `check_expected_files`.
     """
-    problems: list[str] = []
-    files = _yaml_files(root)
-    for path in files:
-        label = path.relative_to(root).as_posix()
-        try:
-            data = _read_yaml(path)
-        except (YAMLError, UnicodeDecodeError) as exc:
-            reason = str(exc).splitlines()[0] if str(exc) else type(exc).__name__
-            problems.append(f"{label}: cannot parse ({reason})")
-            continue
-        if not isinstance(data, dict) or "version" not in data:
-            problems.append(f"{label}: no `version` key")
-    if problems:
-        return CheckResult(
-            "versions_declared",
-            Status.FAIL,
-            "; ".join(problems),
-            "Make each file valid YAML (no custom tags) and add `version: 1` at the top.",
-        )
-    return _pass("versions_declared", f"{len(files)} file(s) declare a version")
+    name = "schemas_valid"
+    report = lint_project(root, require_core_files=False)
+    if report.clean:
+        return _pass(name, f"{len(_yaml_files(root))} file(s) match their schemas")
+    detail = "; ".join(
+        f"{f.location()}{f' [{f.field}]' if f.field else ''}: {f.message}" for f in report.findings
+    )
+    fixes = dict.fromkeys(f.fix for f in report.findings if f.fix)
+    return CheckResult(name, Status.FAIL, detail, " ".join(fixes) or "Run `vow draft lint`.")
 
 
 def _module_file(root: Path, module: str) -> Path | None:
@@ -140,7 +124,7 @@ def check_adapter_import(root: Path) -> CheckResult:
     name = "adapter_import"
     try:
         config = load_vow_config(root)
-    except (YAMLError, UnicodeDecodeError):
+    except ConfigError:
         return CheckResult(name, Status.FAIL, "vow.yaml cannot be parsed", "Fix vow.yaml first.")
     if config is None:
         return CheckResult(name, Status.FAIL, "vow.yaml not found", _FIX_INIT)
@@ -202,7 +186,7 @@ def vow_yaml_problem(root: Path) -> str | None:
     """Why `vow.yaml` is unusable (missing or unparseable), or None. Drives exit code 3."""
     try:
         config = load_vow_config(root)
-    except (YAMLError, UnicodeDecodeError):
+    except ConfigError:
         return "vow.yaml is not valid YAML"
     return "vow.yaml not found" if config is None else None
 
@@ -212,7 +196,7 @@ def build_checks(root: Path) -> list[Check]:
     return [
         check_python_version,
         lambda: check_expected_files(root),
-        lambda: check_versions_declared(root),
+        lambda: check_schemas_valid(root),
         lambda: check_adapter_import(root),
         lambda: check_writable_state(root),
     ]

@@ -149,6 +149,21 @@ class Printer:
         else:
             self._out.print(_records_grid(rows, styles, resolved=len(rows), tick=0, glyphs=glyphs))
 
+    def findings(self, rows: list[dict[str, str | int | None]]) -> None:
+        """Emit located problems: JSON/YAML as a list (`[]` when clean), table as text blocks.
+
+        A clean table prints nothing on stdout; the caller says so on stderr.
+        """
+        if self._structured(rows):
+            return
+        for row in rows:
+            where = str(row["file"]) if row["line"] is None else f"{row['file']}:{row['line']}"
+            field = f" [{row['field']}]" if row["field"] else ""
+            text = Text.assemble((where, f"bold {BROKEN}"), f"{field}: {row['message']}")
+            if row["fix"]:
+                text.append(f"\n  fix: {row['fix']}", style=MUTED)
+            self._out.print(text)
+
     def _animate_records(self, rows: list[dict[str, str]], styles: dict[str, str]) -> None:
         """Resolve rows top to bottom; the final frame is exactly the static table."""
         spinning = (
