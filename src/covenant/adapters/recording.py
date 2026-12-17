@@ -1,0 +1,164 @@
+"""The active run's record of tool calls, shared with the `@tool` decorator (VL-26, VL-27).
+
+An adapter opens `recording(RunRecorder(...))` around one agent run. Inside it,
+every `@tool` call is answered by the case's mocks (mocked mode) or by the real
+function (live mode) and is noted here. The recorder rides a context variable,
+so it follows the agent into worker threads and async tasks. Outside a run
+there is no recorder and `@tool` functions behave as plain functions.
+
+The first `RunFailure` is kept on the recorder even if the agent catches the
+exception, so the adapter can still fail the whole run afterwards.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import time
+from collections.abc import Awaitable, Callable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
+from dataclasses import dataclass
+from typing import Any
+
+from covenant.core.mocks import MockedToolError, MockOutcome, MockState, RunFailure
+from covenant.core.trace import TraceError
+
+Clock = Callable[[], float]
+Sleeper = Callable[[float], None]
+AsyncSleeper = Callable[[float], Awaitable[None]]
+
+
+@dataclass(frozen=True)
+class RecordedCall:
+    """One finished tool call, before the adapter gives it a step number."""
+
+    tool: str
+    args: dict[str, Any]
+    result: Any
+    error: TraceError | None
+    mocked: bool
+    seconds: float
+
+
+class RunRecorder:
+    """Collects tool calls for one run and answers them from mocks when given.
+
+    `mocks=None` is live mode: real tools run. A `MockState` (even an empty one)
+    is mocked mode: the real tool never runs.
+    """
+
+    def __init__(
+        self,
+        mocks: MockState | None = None,
+        *,
+        clock: Clock = time.perf_counter,
+        sleep: Sleeper = time.sleep,
+        async_sleep: AsyncSleeper = asyncio.sleep,
+    ) -> None:
+        self._mocks = mocks
+        self.clock = clock
+        self.sleep = sleep
+        self.async_sleep = async_sleep
+        self.calls: list[RecordedCall] = []
+        self.failure: RunFailure | None = None
+
+    def mock_outcome(self, tool: str) -> MockOutcome | None:
+        """The mocked outcome for the next call, or None in live mode.
+
+        Raises the `RunFailure` (unmocked tool, exhausted sequence) after
+        remembering it on `failure`.
+        """
+        if self._mocks is None:
+            return None
+        try:
+            return self._mocks.next_outcome(tool)
+        except RunFailure as exc:
+            if self.failure is None:
+                self.failure = exc
+            raise
+
+    def record_real(
+        self,
+        tool: str,
+        args: dict[str, Any],
+        started: float,
+        *,
+        result: Any = None,
+        exc: Exception | None = None,
+    ) -> None:
+        """Note a call the real function handled; `exc` is what it raised, if anything."""
+        error = None if exc is None else TraceError(kind=type(exc).__name__, message=str(exc))
+        self._add(tool, args, started, result, error, mocked=False)
+
+    def settle_mock(
+        self, tool: str, args: dict[str, Any], started: float, outcome: MockOutcome
+    ) -> Any:
+        """Note a mocked call and return its result, or raise `MockedToolError`."""
+        if outcome.error is not None:
+            error = TraceError(kind="MockedToolError", message=outcome.error)
+            self._add(tool, args, started, None, error, mocked=True)
+            raise MockedToolError(outcome.error)
+        self._add(tool, args, started, outcome.result, None, mocked=True)
+        return outcome.result
+
+    def _add(
+        self,
+        tool: str,
+        args: dict[str, Any],
+        started: float,
+        result: Any,
+        error: TraceError | None,
+        *,
+        mocked: bool,
+    ) -> None:
+        seconds = max(self.clock() - started, 0.0)
+        self.calls.append(RecordedCall(tool, args, result, error, mocked, seconds))
+
+
+@dataclass(frozen=True)
+class ToolInfo:
+    """What `@tool` declared about a function."""
+
+    name: str
+    changes_state: bool
+
+
+_declarations: ContextVar[list[ToolInfo] | None] = ContextVar(
+    "covenant_tool_declarations", default=None
+)
+
+
+def declare_tool(info: ToolInfo) -> None:
+    """Called by `@tool` when it decorates a function; noted only while collecting."""
+    collected = _declarations.get()
+    if collected is not None:
+        collected.append(info)
+
+
+@contextmanager
+def collecting_declarations() -> Iterator[list[ToolInfo]]:
+    """Gather every `@tool` declared inside the block, e.g. while an agent imports."""
+    collected: list[ToolInfo] = []
+    token = _declarations.set(collected)
+    try:
+        yield collected
+    finally:
+        _declarations.reset(token)
+
+
+_current: ContextVar[RunRecorder | None] = ContextVar("covenant_run_recorder", default=None)
+
+
+def current_recorder() -> RunRecorder | None:
+    """The recorder of the run in progress, or None outside a run."""
+    return _current.get()
+
+
+@contextmanager
+def recording(recorder: RunRecorder) -> Iterator[RunRecorder]:
+    """Make `recorder` the active one for the duration of the block."""
+    token = _current.set(recorder)
+    try:
+        yield recorder
+    finally:
+        _current.reset(token)

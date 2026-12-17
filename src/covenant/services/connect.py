@@ -3,15 +3,19 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Sequence
+from dataclasses import dataclass
 from pathlib import Path
 
 from covenant.adapters.base import AdapterError
 from covenant.adapters.python_adapter import PythonAdapter
+from covenant.adapters.recording import ToolInfo
 from covenant.core.exit_codes import EnvironmentFailure, UsageError, VowError
+from covenant.core.located_error import ConfigError, LocatedError
 from covenant.core.project_schema import ProjectConfig
 from covenant.core.trace import Trace
 from covenant.core.validation import validate_model
-from covenant.core.yaml_loader import load_yaml_file
+from covenant.core.yaml_loader import LoadedYaml, load_yaml_file
 from covenant.services.doctor import CheckResult, Status
 from covenant.services.lint import SUPPORTED_VERSIONS
 
@@ -28,34 +32,87 @@ def connect_agent(root: Path, message: str = TEST_MESSAGE) -> Trace:
     path = root / "vow.yaml"
     if not path.is_file():
         raise UsageError(f"No vow.yaml in {root}. Run `vow init` first.")
+    loaded = load_yaml_file(path, "vow.yaml")
     config = validate_model(
-        load_yaml_file(path, "vow.yaml"), ProjectConfig, SUPPORTED_VERSIONS
+        loaded, ProjectConfig, SUPPORTED_VERSIONS
     )  # raises ConfigError (exit 3)
     agent = config.agent
     if agent.adapter != "python" or not isinstance(agent.target, str):
         raise EnvironmentFailure(f"The {agent.adapter} adapter is not available yet.")
-    adapter = PythonAdapter(agent.target, root.resolve())
+    adapter = PythonAdapter(
+        agent.target,
+        root.resolve(),
+        check_tools=lambda declared: _check_declarations(loaded, config, declared),
+    )
     try:
         return asyncio.run(adapter.run(message))
     except AdapterError as exc:
         raise EnvironmentFailure(str(exc)) from exc
 
 
-def connect_result(root: Path) -> CheckResult:
+def _check_declarations(
+    loaded: LoadedYaml, config: ProjectConfig, declared: Sequence[ToolInfo]
+) -> None:
+    """Raise `ConfigError` if a `@tool` and `vow.yaml` disagree on `changes_state`.
+
+    A tool declared in only one place is fine; only a contradiction is an error.
+    Runs before the agent is called, so a conflicting tool never executes.
+    """
+    errors: list[LocatedError] = []
+    for info in declared:
+        entry = config.tools.get(info.name)
+        if entry is None or entry.changes_state == info.changes_state:
+            continue
+        errors.append(
+            loaded.error(
+                ("tools", info.name, "changes_state"),
+                f"`@tool` marks {info.name!r} as changes_state={_flag(info.changes_state)} "
+                f"but vow.yaml says {_flag(entry.changes_state)}.",
+                "Make the decorator and vow.yaml agree.",
+            )
+        )
+    if errors:
+        raise ConfigError(errors)
+
+
+def _flag(value: bool) -> str:
+    return "true" if value else "false"
+
+
+@dataclass(frozen=True)
+class ConnectCheck:
+    """The doctor row, plus the config error behind it when the cause is bad config."""
+
+    result: CheckResult
+    config_error: ConfigError | None = None
+
+
+def connect_result(root: Path) -> ConnectCheck:
     """Run the connection test as a doctor check; never raises.
 
     A failure to run the agent is a `fail` row (the command then exits 4, with
-    no traceback). An agent that ran but raised is a `warn`: it was reached.
+    no traceback). A config problem found on the way, such as a `@tool` that
+    contradicts `vow.yaml`, is also a `fail` row, carrying the `ConfigError` so
+    the command can exit 3. An agent that ran but raised is a `warn`.
     """
     try:
         trace = connect_agent(root)
+    except ConfigError as exc:
+        first = exc.errors[0]
+        detail = f"{first.location()}: {first.message}"
+        row = CheckResult("agent_connect", Status.FAIL, detail, first.fix)
+        return ConnectCheck(row, exc)
     except VowError as exc:
-        return CheckResult(
+        row = CheckResult(
             "agent_connect", Status.FAIL, str(exc), "Fix the agent target in vow.yaml."
         )
+        return ConnectCheck(row)
     seconds = f"{trace.usage.seconds:.2f}s"
     if trace.errors:
         error = trace.errors[0]
         detail = f"agent raised {error.kind}: {error.message} ({seconds})"
-        return CheckResult("agent_connect", Status.WARN, detail, "Check the agent runs on its own.")
-    return CheckResult("agent_connect", Status.PASS, f"agent replied in {seconds}", "")
+        row = CheckResult("agent_connect", Status.WARN, detail, "Check the agent runs on its own.")
+        return ConnectCheck(row)
+    return ConnectCheck(
+        CheckResult("agent_connect", Status.PASS, f"agent replied in {seconds}", "")
+    )

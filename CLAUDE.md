@@ -38,12 +38,12 @@ Before writing code, briefly state key assumptions or trade-offs if requirements
 
 ## Current state
 
-The project is in **early implementation**. It is a git repository (remote: `SiddharthGupta25/Covenant-CLI`, branches named `<issue>-<slice>-<topic>`, one PR per issue). S1 is done and S2 is in progress: the safe YAML loader (#7) and the schemas and settings resolver (#8) and `vow draft lint` with the schema-backed `vow doctor` (#9) are merged. Track detail in `docs/progress.md`.
+The project is in **early implementation**. It is a git repository (remote: `SiddharthGupta25/Covenant-CLI`, branches named `<issue>-<slice>-<topic>`, one PR per issue). S1 and S2 are done. S3 is in progress: the trace model and tool declarations (#18) and the Python adapter with `vow doctor --connect` (#19) are merged. Still to do in S3: the sample agent and `@tool` mocks. Track detail in `docs/progress.md`.
 
 Layout:
 
-- `src/covenant/`: the package, laid out as `cli/` (Typer commands, output), `services/` (init, doctor, lint, settings, schema export) and `core/` (exit codes, YAML loader, validation, located errors, the four file schemas). Schemas are exported to `src/covenant/schemas/*.json`, and a drift test checks them.
-- `tests/`: pytest, with one file per area (`test_doctor.py`, `test_init.py`, `test_lint.py`, schema and loader tests).
+- `src/covenant/`: the package, laid out as `cli/` (Typer commands, output), `services/` (init, doctor, lint, connect, settings, schema export), `adapters/` (adapter protocol, Python adapter, LangGraph and OpenAI wrappers) and `core/` (exit codes, YAML loader, validation, located errors, trace, tool declarations, the four file schemas). A test keeps `core/` free of imports from services, CLI and adapters. Schemas are exported to `src/covenant/schemas/*.json`, and a drift test checks them.
+- `tests/`: pytest, with one file per area (`test_doctor.py`, `test_init.py`, `test_lint.py`, `test_trace.py`, `test_python_adapter.py`, schema and loader tests).
 - `pyproject.toml`, `uv.lock`, `README.md` and `.github/workflows/ci.yml`.
 - Run checks with `uv run pytest`, `uv run ruff check src tests`, `uv run ruff format --check src tests` and `uv run mypy --strict src tests`. The suite must pass on Linux and Windows (CI runs both); a few tests skip on Windows, see `docs/progress.md`.
 

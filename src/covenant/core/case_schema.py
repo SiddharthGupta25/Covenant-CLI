@@ -30,6 +30,8 @@ class _Outcome(CovenantModel):
 
     result: Any = None
     error: NonEmptyStr | None = None
+    delay: Annotated[float, Field(ge=0, allow_inf_nan=False)] | None = None
+    """Seconds to wait before the outcome is returned; a modifier, not an outcome."""
 
     @property
     def has_result(self) -> bool:
@@ -57,6 +59,8 @@ class ToolMock(_Outcome):
         given = int(self.has_result) + int(self.error is not None) + int(self.sequence is not None)
         if given != 1:
             raise ValueError("A mock needs exactly one of `result`, `error` or `sequence`.")
+        if self.sequence is not None and self.delay is not None:
+            raise ValueError("Put `delay` on each sequence step, not next to `sequence`.")
         return self
 
 

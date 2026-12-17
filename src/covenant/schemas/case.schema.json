@@ -17,6 +17,19 @@
       "additionalProperties": false,
       "description": "One canned tool outcome: a result or an error, never both.",
       "properties": {
+        "delay": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Delay"
+        },
         "error": {
           "anyOf": [
             {
@@ -42,6 +55,19 @@
       "additionalProperties": false,
       "description": "A mocked tool: one outcome, or a `sequence` of outcomes, one per call.",
       "properties": {
+        "delay": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Delay"
+        },
         "error": {
           "anyOf": [
             {
