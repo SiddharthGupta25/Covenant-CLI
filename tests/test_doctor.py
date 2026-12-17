@@ -663,3 +663,35 @@ def test_doctor_opens_no_sockets(
     code, _ = _doctor_json(tmp_path, capsys, *extra)
 
     assert code == ExitCode.OK
+
+
+def test_doctor_connect_trace_out_writes_jsonl_trace(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    init_project(tmp_path)
+    (tmp_path / "myagent.py").write_text("def run(m, s):\n    return 'hi'\n", encoding="utf-8")
+    _set_target(tmp_path, "python", "myagent:run")
+    target = tmp_path / "trace.jsonl"
+
+    code, out, _ = _doctor(
+        capsys, str(tmp_path), "--connect", "--trace-out", str(target), "--output", "json"
+    )
+
+    lines = target.read_text(encoding="utf-8").splitlines()
+    kinds = [json.loads(line)["type"] for line in lines]
+    assert code == ExitCode.OK
+    assert kinds == ["message", "message", "summary"]
+    assert json.loads(out)  # stdout still carries only the doctor rows
+
+
+def test_doctor_trace_out_without_connect_exits_3(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    init_project(tmp_path)
+
+    code, out, err = _doctor(capsys, str(tmp_path), "--trace-out", str(tmp_path / "t.jsonl"))
+
+    assert code == ExitCode.USAGE_ERROR
+    assert out == ""
+    assert "--connect" in err
+    assert not (tmp_path / "t.jsonl").exists()

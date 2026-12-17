@@ -68,3 +68,17 @@ def test_help_goes_to_stdout_not_stderr() -> None:
 
     assert result.stderr == ""
     assert result.stdout != ""
+
+
+def test_doctor_help_tells_users_trace_out_writes_a_jsonl_file() -> None:
+    out = " ".join(runner.invoke(app, ["doctor", "--help"]).stdout.split())
+
+    assert "--trace-out" in out
+    assert "JSON Lines (.jsonl)" in out
+    assert "saves the trace as JSONL" in out
+
+
+def test_root_help_doctor_line_mentions_jsonl() -> None:
+    out = " ".join(runner.invoke(app, ["--help"]).stdout.split())
+
+    assert "saves the trace as JSONL" in out

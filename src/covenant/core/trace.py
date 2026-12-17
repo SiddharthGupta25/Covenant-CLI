@@ -9,9 +9,11 @@ services or the CLI.
 
 from __future__ import annotations
 
+import json
+from datetime import datetime
 from typing import Annotated, Any, Literal, Self
 
-from pydantic import ConfigDict, Field, model_validator
+from pydantic import ConfigDict, Field, TypeAdapter, ValidationError, model_validator
 
 from covenant.core.schema_base import CovenantModel
 
@@ -44,6 +46,7 @@ class MessageStep(TraceModel):
     step: int = Field(gt=0)
     role: Literal["user", "assistant"]
     content: str
+    at: datetime | None = None
     seconds: float | None = Field(default=None, ge=0)
 
 
@@ -57,6 +60,7 @@ class ToolCallStep(TraceModel):
     result: Any = None
     error: TraceError | None = None
     mocked: bool = False
+    at: datetime | None = None
     seconds: float | None = Field(default=None, ge=0)
 
     @model_validator(mode="after")
@@ -70,8 +74,14 @@ TraceStep = Annotated[MessageStep | ToolCallStep, Field(discriminator="type")]
 
 
 class Trace(TraceModel):
-    """Everything one run did. An empty trace is valid (no messages, no calls)."""
+    """Everything one run did. An empty trace is valid (no messages, no calls).
 
+    `started_at` and each step's `at` are wall-clock times (adapters use UTC),
+    or None when the source did not record them. For a tool call `at` is when
+    it started, for the agent's reply when it was ready.
+    """
+
+    started_at: datetime | None = None
     steps: list[TraceStep] = Field(default_factory=list)
     errors: list[TraceError] = Field(default_factory=list)
     usage: Usage = Field(default_factory=Usage)
@@ -82,3 +92,53 @@ class Trace(TraceModel):
         if any(b <= a for a, b in zip(numbers, numbers[1:], strict=False)):
             raise ValueError("Step numbers must strictly increase.")
         return self
+
+    def to_jsonl(self) -> str:
+        """Serialise as JSON Lines: one line per step, then one `summary` line.
+
+        The summary line carries `errors` and `usage`, so it is always present
+        and always last. The result ends with a newline. Output only: stored
+        traces stay YAML.
+        """
+        lines = [step.model_dump_json() for step in self.steps]
+        summary = {
+            "type": _SUMMARY_TYPE,
+            **self.model_dump(mode="json", include={"started_at", "errors", "usage"}),
+        }
+        lines.append(json.dumps(summary, ensure_ascii=False, separators=(",", ":")))
+        return "\n".join(lines) + "\n"
+
+    @classmethod
+    def from_jsonl(cls, text: str) -> Self:
+        """Parse `to_jsonl` output. Blank lines are skipped.
+
+        Raises `ValueError` naming the line for bad JSON, an unknown line type,
+        a summary that is not last, or a step that fails validation. A missing
+        summary line gives no errors and zero usage.
+        """
+        steps: list[MessageStep | ToolCallStep] = []
+        summary: dict[str, Any] | None = None
+        for number, raw in enumerate(text.splitlines(), start=1):
+            if not raw.strip():
+                continue
+            if summary is not None:
+                raise ValueError(f"Line {number}: nothing may follow the summary line.")
+            try:
+                data = json.loads(raw)
+            except json.JSONDecodeError as exc:
+                raise ValueError(f"Line {number}: not valid JSON ({exc.msg}).") from exc
+            if not isinstance(data, dict):
+                raise ValueError(f"Line {number}: expected a JSON object.")
+            if data.get("type") == _SUMMARY_TYPE:
+                summary = data
+                continue
+            try:
+                steps.append(_STEP_ADAPTER.validate_python(data))
+            except ValidationError as exc:
+                raise ValueError(f"Line {number}: {exc}") from exc
+        extra = {k: v for k, v in (summary or {}).items() if k != "type"}
+        return cls.model_validate({"steps": steps, **extra})
+
+
+_SUMMARY_TYPE = "summary"
+_STEP_ADAPTER: TypeAdapter[MessageStep | ToolCallStep] = TypeAdapter(TraceStep)

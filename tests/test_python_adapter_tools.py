@@ -6,6 +6,7 @@ import asyncio
 import itertools
 import textwrap
 from collections.abc import Callable, Sequence
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -254,3 +255,31 @@ def test_run_agent_error_after_tool_call_keeps_the_tool_step(tmp_path: Path) -> 
     assert len(_tool_steps(trace)) == 1
     assert [e.kind for e in trace.errors] == ["RuntimeError"]
     assert [s.type for s in trace.steps] == ["message", "tool_call"]
+
+
+def test_run_records_wall_clock_times_on_trace_and_steps(tmp_path: Path) -> None:
+    _write(tmp_path)
+    base = datetime(2026, 12, 17, 9, 0, 0, tzinfo=UTC)
+    readings = itertools.count()
+    adapter = _adapter(
+        tmp_path,
+        _mocks(flights__search={"result": 1}),
+        wall_clock=lambda: base + timedelta(seconds=next(readings)),
+    )
+
+    trace = _run(adapter)
+
+    user, call, reply = trace.steps
+    assert trace.started_at == base
+    assert user.at == base
+    assert call.at == base + timedelta(seconds=1) - timedelta(seconds=call.seconds or 0)
+    assert reply.at == base + timedelta(seconds=2)
+
+
+def test_run_default_wall_clock_is_timezone_aware_utc(tmp_path: Path) -> None:
+    _write(tmp_path)
+
+    trace = _run(_adapter(tmp_path, _mocks(flights__search={"result": 1})))
+
+    assert trace.started_at is not None
+    assert trace.started_at.utcoffset() == timedelta(0)
