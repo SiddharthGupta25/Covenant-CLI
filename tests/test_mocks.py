@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from covenant.core.case_schema import ToolMock
+from covenant.core.case_schema import MockSpec, ToolMock
 from covenant.core.exit_codes import ExitCode, VowError
 from covenant.core.mocks import (
     MockExhaustedError,
@@ -142,3 +142,53 @@ def test_next_outcome_result_edits_do_not_leak_into_later_calls() -> None:
     state.next_outcome("search").result["items"].append(2)
 
     assert state.next_outcome("search").result == {"items": [1]}
+
+
+def _live_state(**mocks: dict[str, object] | str) -> MockState:
+    specs: dict[str, MockSpec] = {}
+    for name, spec in mocks.items():
+        specs[name] = "live" if spec == "live" else ToolMock.model_validate(spec)
+    return MockState(specs)
+
+
+def test_next_outcome_live_tool_returns_call_through() -> None:
+    state = _live_state(search="live")
+
+    outcome = state.next_outcome("search")
+
+    assert outcome == MockOutcome.call_through()
+    assert outcome.live
+    assert outcome.error is None
+    assert outcome.delay == 0.0
+
+
+def test_next_outcome_canned_outcomes_are_never_live() -> None:
+    state = _live_state(a={"result": 1}, b={"error": "boom"}, c={"sequence": [{"result": 1}]})
+
+    assert not any(state.next_outcome(name).live for name in ("a", "b", "c"))
+
+
+def test_next_outcome_live_tool_answers_every_call_without_running_out() -> None:
+    state = _live_state(search="live")
+
+    outcomes = [state.next_outcome("search") for _ in range(5)]
+
+    assert all(outcome.live for outcome in outcomes)
+
+
+def test_next_outcome_unlisted_tool_still_fails_next_to_a_live_one() -> None:
+    state = _live_state(search="live", lookup={"result": 1})
+
+    with pytest.raises(UnmockedToolError, match="'book'"):
+        state.next_outcome("book")
+
+
+def test_next_outcome_live_calls_do_not_move_another_tools_sequence() -> None:
+    state = _live_state(search="live", lookup={"sequence": [{"result": 1}, {"result": 2}]})
+
+    state.next_outcome("search")
+    first = state.next_outcome("lookup")
+    state.next_outcome("search")
+    second = state.next_outcome("lookup")
+
+    assert (first.result, second.result) == (1, 2)
