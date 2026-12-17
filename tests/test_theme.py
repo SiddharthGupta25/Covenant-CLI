@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import pytest
+from rich.console import Console
 
 from covenant.cli.theme import (
     ACCENT,
     SPINNER_FRAMES,
     banner,
     banner_frame,
+    boxed,
+    boxed_width,
     logo_header,
     spinner_frame,
     status_glyph,
@@ -120,3 +123,38 @@ def test_status_glyph_maps_known_statuses_and_blank_for_unknown(status: str, gly
 def test_spinner_frame_cycles_through_all_frames() -> None:
     assert spinner_frame(0) == spinner_frame(len(SPINNER_FRAMES))
     assert {spinner_frame(i) for i in range(len(SPINNER_FRAMES))} == set(SPINNER_FRAMES)
+
+
+def _render(renderable: object, width: int = 120) -> list[str]:
+    console = Console(width=width, force_terminal=False, color_system=None, safe_box=False)
+    with console.capture() as cap:
+        console.print(renderable)
+    return cap.get().splitlines()
+
+
+def test_boxed_draws_rounded_border_around_content() -> None:
+    lines = _render(boxed(banner("1.2.3")))
+
+    assert lines[0].startswith("╭") and lines[0].endswith("╮")
+    assert lines[-1].startswith("╰") and lines[-1].endswith("╯")
+    assert all(line.startswith("│") for line in lines[1:-1])
+
+
+def test_boxed_width_matches_rendered_width() -> None:
+    content = banner("1.2.3")
+
+    lines = _render(boxed(content))
+
+    assert {len(line) for line in lines} == {boxed_width(content)}
+
+
+def test_boxed_frames_with_pinned_width_keep_a_stable_size() -> None:
+    width = boxed_width(banner("1.2.3"))
+
+    sizes = {
+        (len(lines), len(lines[0]))
+        for progress in (0.0, 0.5, 1.0)
+        for lines in [_render(boxed(banner_frame("1.2.3", progress), width=width))]
+    }
+
+    assert len(sizes) == 1
