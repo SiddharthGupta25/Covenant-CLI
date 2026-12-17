@@ -21,6 +21,7 @@ from covenant.cli.theme import (
     ACCENT,
     BROKEN,
     MUTED,
+    UNDECIDED,
     banner,
     banner_frame,
     boxed,
@@ -210,6 +211,10 @@ class Printer:
         """Extra detail on stderr; shown only with `--verbose`."""
         if self.settings.verbose and not self.settings.quiet:
             self._err.print(Text(f"  {message}", style=MUTED))
+
+    def warning(self, message: str) -> None:
+        """Warning on stderr, so stdout stays machine-readable; always shown."""
+        self._err.print(Text.assemble(("! warning ", f"bold {UNDECIDED}"), message))
 
     def error(self, message: str) -> None:
         """Error line on stderr; always shown."""
