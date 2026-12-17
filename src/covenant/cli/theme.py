@@ -5,7 +5,12 @@ Presentation only. Nothing here is written to stdout in json or yaml mode.
 
 from __future__ import annotations
 
+from rich import box
+from rich.console import RenderableType
+from rich.panel import Panel
 from rich.text import Text
+
+_BOX_PADDING = (0, 2)  # no vertical padding, two columns either side
 
 ACCENT = "bright_magenta"
 MUTED = "grey50"
@@ -104,6 +109,28 @@ def banner_frame(version: str, progress: float) -> Text:
         if row < len(lines) - 1:
             frame.append("\n")
     return frame
+
+
+def boxed(content: RenderableType, *, width: int | None = None) -> Panel:
+    """Wrap `content` in a rounded, accent-coloured border.
+
+    Pass `width` to pin the box size (animation frames need a stable frame);
+    otherwise it shrinks to fit. Rich caps it at the terminal width either way.
+    """
+    return Panel(
+        content,
+        box=box.ROUNDED,
+        border_style=ACCENT,
+        padding=_BOX_PADDING,
+        expand=width is not None,  # Rich only honours a pinned width when expanding
+        width=width,
+    )
+
+
+def boxed_width(content: Text) -> int:
+    """Width of the box `boxed` draws around `content`: widest line plus padding and border."""
+    inner = max(line.cell_len for line in content.split("\n"))
+    return inner + 2 * _BOX_PADDING[1] + 2
 
 
 def status_glyph(status: str) -> str:
