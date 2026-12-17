@@ -50,12 +50,17 @@ def doctor_command(
 
     results = run_checks(build_checks(path))
     problem = vow_yaml_problem(path)
+    config_error = None
     if connect and problem is None:
-        results = (*results, connect_result(path))
+        check = connect_result(path)
+        results = (*results, check.result)
+        config_error = check.config_error
     printer.records(to_records(results), _STATUS_STYLES, animate=True)
 
     if problem is not None:
         raise UsageError(problem)
+    if config_error is not None:
+        raise config_error  # bad config is exit 3, not an environment failure
     if exit_code_for(results) is not ExitCode.OK:
         raise VerdictExit(ExitCode.ENVIRONMENT_FAILURE, "one or more checks failed")
 

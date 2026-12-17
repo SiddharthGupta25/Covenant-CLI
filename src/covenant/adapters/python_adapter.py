@@ -15,15 +15,26 @@ import inspect
 import os
 import sys
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
 from covenant.adapters.base import AdapterError
-from covenant.core.trace import MessageStep, Trace, TraceError, Usage
+from covenant.adapters.recording import (
+    AsyncSleeper,
+    RunRecorder,
+    Sleeper,
+    ToolInfo,
+    collecting_declarations,
+    recording,
+)
+from covenant.core.case_schema import ToolMock
+from covenant.core.mocks import MockState
+from covenant.core.trace import MessageStep, ToolCallStep, Trace, TraceError, Usage
 
 Clock = Callable[[], float]
+ToolCheck = Callable[[Sequence[ToolInfo]], None]
 
 
 @contextmanager
@@ -103,26 +114,72 @@ def _load(target: str) -> Callable[..., Any]:
 class PythonAdapter:
     """Runs a Python agent function and records one run as a `Trace`."""
 
-    def __init__(self, target: str, project_dir: Path, clock: Clock = time.perf_counter) -> None:
+    def __init__(
+        self,
+        target: str,
+        project_dir: Path,
+        clock: Clock = time.perf_counter,
+        *,
+        mocks: Mapping[str, ToolMock] | None = None,
+        sleep: Sleeper = time.sleep,
+        async_sleep: AsyncSleeper = asyncio.sleep,
+        check_tools: ToolCheck | None = None,
+    ) -> None:
+        """`mocks=None` runs real tools; a mapping (even empty) is mocked mode.
+
+        Build one adapter per case: mock state (sequence positions) is created
+        fresh for every `run`, so nothing carries over between runs. A
+        multi-turn case needs state shared across turns; that comes with S4.
+
+        `check_tools` is called with the `@tool` declarations found while the
+        agent imported, before the agent is called. Whatever it raises stops
+        the run there, so a bad declaration never lets a tool execute.
+        """
+        self._check_tools = check_tools
+        self._declared: tuple[ToolInfo, ...] = ()
         self._target = target
         self._project_dir = project_dir
         self._clock = clock
+        self._mocks = mocks
+        self._sleep = sleep
+        self._async_sleep = async_sleep
+
+    @property
+    def declared_tools(self) -> tuple[ToolInfo, ...]:
+        """The `@tool` declarations seen when the agent last loaded (empty before a run)."""
+        return self._declared
 
     async def run(self, message: str) -> Trace:
-        """Call the agent once. Exceptions it raises are recorded, not propagated."""
+        """Call the agent once. Exceptions it raises are recorded, not propagated.
+
+        Raises `RunFailure` (an unmocked tool call or an exhausted mock
+        sequence) even if the agent caught it: that failure ends the run and is
+        never recorded as an agent error.
+        """
+        recorder = RunRecorder(
+            None if self._mocks is None else MockState(self._mocks),
+            clock=self._clock,
+            sleep=self._sleep,
+            async_sleep=self._async_sleep,
+        )
         with _isolated_process_state(self._project_dir):
-            function = _load(self._target)
+            with collecting_declarations() as declared:
+                function = _load(self._target)
+            self._declared = tuple(declared)
+            if self._check_tools is not None:
+                self._check_tools(self._declared)
             args: tuple[Any, ...] = (message, {}) if _takes_session(function) else (message,)
             started = self._clock()
             error: TraceError | None = None
             reply: str | None = None
             try:
-                if inspect.iscoroutinefunction(function):
-                    result = await function(*args)
-                else:  # keep a blocking agent off the caller's event loop
-                    result = await asyncio.to_thread(function, *args)
-                    if inspect.isawaitable(result):
-                        result = await result
+                with recording(recorder):
+                    if inspect.iscoroutinefunction(function):
+                        result = await function(*args)
+                    else:  # keep a blocking agent off the caller's event loop
+                        result = await asyncio.to_thread(function, *args)
+                        if inspect.isawaitable(result):
+                            result = await result
             except Exception as exc:
                 error = TraceError(kind=type(exc).__name__, message=str(exc))
             else:
@@ -135,9 +192,28 @@ class PythonAdapter:
                     )
             seconds = max(self._clock() - started, 0.0)
 
-        steps: list[MessageStep] = [MessageStep(step=1, role="user", content=message)]
+        if recorder.failure is not None:
+            raise recorder.failure
+
+        steps: list[MessageStep | ToolCallStep] = [
+            MessageStep(step=1, role="user", content=message)
+        ]
+        for call in recorder.calls:
+            steps.append(
+                ToolCallStep(
+                    step=len(steps) + 1,
+                    tool=call.tool,
+                    args=call.args,
+                    result=call.result,
+                    error=call.error,
+                    mocked=call.mocked,
+                    seconds=call.seconds,
+                )
+            )
         if reply is not None:
-            steps.append(MessageStep(step=2, role="assistant", content=reply, seconds=seconds))
+            steps.append(
+                MessageStep(step=len(steps) + 1, role="assistant", content=reply, seconds=seconds)
+            )
         return Trace(
             steps=list(steps),
             errors=[error] if error is not None else [],

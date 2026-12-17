@@ -152,6 +152,12 @@ def test_case_unstable_id_is_rejected(bad_id: str) -> None:
         "{sequence: [{result: 1, error: boom}]}",
         "{sequence: [{sequence: []}]}",
         "{error: ''}",
+        "{delay: 1}",
+        "{sequence: [{delay: 1}]}",
+        "{result: 1, delay: -1}",
+        "{result: 1, delay: .inf}",
+        "{result: 1, delay: slow}",
+        "{sequence: [{result: 1}], delay: 1}",
     ],
 )
 def test_case_ambiguous_or_empty_mock_is_rejected(mock: str) -> None:
@@ -159,6 +165,22 @@ def test_case_ambiguous_or_empty_mock_is_rejected(mock: str) -> None:
 
     assert errors[0].field.startswith("mocks.a.b")
     assert errors[0].line == 6
+
+
+def test_case_mock_delay_is_allowed_on_outcomes_and_steps() -> None:
+    case = _load(
+        _MINIMAL
+        + "mocks:\n"
+        + "  a.slow: {result: 1, delay: 2.5}\n"
+        + "  a.fail: {error: boom, delay: 0}\n"
+        + "  a.seq:\n    sequence: [{result: 1, delay: 1}, {error: boom}]\n"
+    )
+
+    assert case.mocks["a.slow"].delay == 2.5
+    assert case.mocks["a.fail"].delay == 0
+    seq = case.mocks["a.seq"].sequence
+    assert seq is not None
+    assert [step.delay for step in seq] == [1, None]
 
 
 @pytest.mark.parametrize(

@@ -144,9 +144,10 @@ Running it again is safe: existing files are skipped and never overwritten. The 
 ```
 vow doctor my-agent         # checks Python, files, versions, adapter target, writable state
 vow doctor my-agent -o json # [{name, status, detail, fix}]
+vow doctor my-agent --connect # also send one test turn to the agent (Python adapter only)
 ```
 
-Each check is `pass`, `warn` or `fail`, with a fix for anything that isn't a pass. It works offline and never runs your code. A fresh project warns until `agent.target` in `vow.yaml` points at your agent. Exit 0 if nothing failed, 3 if `vow.yaml` is missing or invalid, 4 for any other fail. The `schemas_valid` check validates every project file against its schema, the same way `vow draft lint` does.
+Each check is `pass`, `warn` or `fail`, with a fix for anything that isn't a pass. Without `--connect` it works offline and never runs your code. With `--connect` it imports your agent and sends it one test message, so your code does run, with real (unmocked) tools; it adds an `agent_connect` row. That row is `fail` (exit 4) if the agent can't be started, and `warn` if it started but raised. If a `@tool` contradicts `vow.yaml`, it exits 3 before the agent is called (see "Declaring tools" below). A fresh project warns until `agent.target` in `vow.yaml` points at your agent. Exit 0 if nothing failed, 3 if `vow.yaml` is missing or invalid, 4 for any other fail. The `schemas_valid` check validates every project file against its schema, the same way `vow draft lint` does.
 
 ## Try it: `vow draft lint`
 
@@ -163,6 +164,33 @@ cases/search.yaml:3 [tests[1]]: unknown promise `no-card-in-repl` (not in charte
 ```
 
 It reads files only: no network calls, and none of your code is imported or run. Exit 0 when clean, 3 on any error. A fresh `vow init` project lints clean.
+
+## Declaring tools: `@tool` and mocks
+
+Wrap each tool your Python agent calls, and say whether it changes anything in the outside world:
+
+```python
+from covenant import tool
+
+@tool(changes_state=True, name="payments.charge")
+def charge(amount: int) -> dict: ...
+```
+
+`changes_state` is required (there is no default), and `name` defaults to the function name. Use the same name under `tools:` in `vow.yaml` and in a case's `mocks:`. Inside a run, each call is recorded in the trace with its arguments, result or error and duration. Outside a run the function behaves normally.
+
+A case can mock a tool with a fixed `result`, an `error`, or a `sequence` of either, one step per call. Add `delay: <seconds>` to a result, an error or a sequence step to simulate a slow tool:
+
+```yaml
+mocks:
+  flights.search:
+    sequence:
+      - {error: timeout, delay: 2}
+      - {result: {count: 3}}
+```
+
+In mocked mode the real function never runs. A call to a tool with no mock, or a call after a `sequence` has run out (it is never repeated), fails the whole run with exit 4, even if the agent catches the exception. Sequence position starts again for every case. If a `@tool` and `vow.yaml` disagree on `changes_state`, `vow doctor --connect` reports the line in `vow.yaml` and exits 3 before the agent is called.
+
+Mocks need the Python adapter for now. HTTP and command agents stop at level 2 until the local mock tool server (VL-35) is built.
 
 ## Roadmap
 

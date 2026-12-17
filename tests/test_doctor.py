@@ -14,6 +14,7 @@ import pytest
 
 from covenant.cli import app as app_module
 from covenant.core.exit_codes import ExitCode
+from covenant.core.mocks import UnmockedToolError
 from covenant.services.doctor import (
     CheckResult,
     Status,
@@ -443,6 +444,98 @@ def test_doctor_connect_unrunnable_agent_exits_4_without_traceback(
     assert code == ExitCode.ENVIRONMENT_FAILURE
     assert "Traceback" not in out + err
     assert [r for r in json.loads(out) if r["name"] == "agent_connect"][0]["status"] == "fail"
+
+
+_TOOL_AGENT = """\
+from covenant import tool
+
+@tool(changes_state={flag}, name="payments.charge")
+def charge(amount):
+    return amount
+
+def run(message, session):
+    open("ran.txt", "w").write("yes")
+    return "hi"
+"""
+
+
+def _tool_project(root: Path, *, code_flag: bool, yaml_flag: bool | None) -> None:
+    init_project(root)
+    (root / "myagent.py").write_text(_TOOL_AGENT.format(flag=code_flag), encoding="utf-8")
+    tools = (
+        ""
+        if yaml_flag is None
+        else f"tools:\n  payments.charge:\n    changes_state: {str(yaml_flag).lower()}\n"
+    )
+    (root / "vow.yaml").write_text(
+        f"version: 1\nagent:\n  adapter: python\n  target: myagent:run\n{tools}", encoding="utf-8"
+    )
+
+
+def test_doctor_connect_tool_conflicting_with_vow_yaml_exits_3_with_location(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _tool_project(tmp_path, code_flag=True, yaml_flag=False)
+
+    code, out, err = _doctor(capsys, str(tmp_path), "--connect", "--output", "json")
+
+    row = next(r for r in json.loads(out) if r["name"] == "agent_connect")
+    assert code == ExitCode.USAGE_ERROR
+    assert row["status"] == "fail"
+    assert "vow.yaml:7" in row["detail"]
+    assert "payments.charge" in row["detail"]
+    assert "[tools.payments.charge.changes_state]" in err
+    assert "Traceback" not in out + err
+
+
+def test_doctor_connect_conflicting_tool_is_rejected_before_the_agent_runs(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _tool_project(tmp_path, code_flag=True, yaml_flag=False)
+
+    _doctor(capsys, str(tmp_path), "--connect", "--output", "json")
+
+    assert not (tmp_path / "ran.txt").exists()
+
+
+@pytest.mark.parametrize(
+    ("code_flag", "yaml_flag"),
+    [(True, True), (False, False), (True, None)],
+    ids=["agree-true", "agree-false", "yaml-silent"],
+)
+def test_doctor_connect_tool_agreeing_or_undeclared_in_yaml_passes(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    code_flag: bool,
+    yaml_flag: bool | None,
+) -> None:
+    _tool_project(tmp_path, code_flag=code_flag, yaml_flag=yaml_flag)
+
+    code, out, _ = _doctor(capsys, str(tmp_path), "--connect", "--output", "json")
+
+    rows = {r["name"]: r for r in json.loads(out)}
+    assert code == ExitCode.OK
+    assert rows["agent_connect"]["status"] == "pass"
+    assert (tmp_path / "ran.txt").exists()
+
+
+def test_doctor_connect_run_failure_exits_4_without_traceback(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    init_project(tmp_path)
+
+    def fail(root: Path) -> None:
+        raise UnmockedToolError("payments.charge")
+
+    monkeypatch.setattr("covenant.services.connect.connect_agent", fail)
+
+    code, out, err = _doctor(capsys, str(tmp_path), "--connect", "--output", "json")
+
+    row = next(r for r in json.loads(out) if r["name"] == "agent_connect")
+    assert code == ExitCode.ENVIRONMENT_FAILURE
+    assert row["status"] == "fail"
+    assert "payments.charge" in row["detail"]
+    assert "Traceback" not in out + err
 
 
 def test_doctor_table_output_shows_fix_text(
