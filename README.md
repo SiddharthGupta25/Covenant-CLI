@@ -193,6 +193,18 @@ mocks:
 
 In mocked mode the real function never runs. A call to a tool with no mock, or a call after a `sequence` has run out (it is never repeated), fails the whole run with exit 4, even if the agent catches the exception. Sequence position starts again for every case. If a `@tool` and `vow.yaml` disagree on `changes_state`, `vow doctor --connect` reports the line in `vow.yaml` and exits 3 before the agent is called.
 
+To let one tool run for real while the rest stay mocked, name it `live`:
+
+```yaml
+mocks:
+  payments.charge: {result: {status: ok}}
+  flights.search: live        # the real function runs; the call is recorded with mocked: false
+```
+
+`live` is the only string a mock may be, and it cannot carry `result`, `error`, `sequence` or `delay`. It is opt-in per tool: a tool the case does not list still fails the run with exit 4, and a real call never happens implicitly. If the real tool raises, the agent sees the exception and the trace records it as that call's error; it does not fail the run. Lint reports a `live` tool that `vow.yaml` does not declare as an error, and warns (on stderr, exit code unchanged) when a `live` tool is declared `changes_state: true`, because that case will change real state.
+
+A `live` tool is observed, not controlled. Once `vow trial run` lands (S4), a check that needs a mock, an injected error or a fixed result for that tool will come out `undecided`, never kept, and a case whose tools are all `live` reaches level 2 (Traced) at most. A case with no `mocks:` key at all still runs every tool for real.
+
 Mocks need the Python adapter for now. HTTP and command agents stop at level 2 until the local mock tool server (VL-35) is built.
 
 ## Roadmap
