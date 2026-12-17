@@ -26,8 +26,10 @@ from covenant.adapters.recording import (
     RunRecorder,
     Sleeper,
     ToolInfo,
+    WallClock,
     collecting_declarations,
     recording,
+    utc_now,
 )
 from covenant.core.case_schema import ToolMock
 from covenant.core.mocks import MockState
@@ -124,6 +126,7 @@ class PythonAdapter:
         sleep: Sleeper = time.sleep,
         async_sleep: AsyncSleeper = asyncio.sleep,
         check_tools: ToolCheck | None = None,
+        wall_clock: WallClock = utc_now,
     ) -> None:
         """`mocks=None` runs real tools; a mapping (even empty) is mocked mode.
 
@@ -140,6 +143,7 @@ class PythonAdapter:
         self._target = target
         self._project_dir = project_dir
         self._clock = clock
+        self._wall_clock = wall_clock
         self._mocks = mocks
         self._sleep = sleep
         self._async_sleep = async_sleep
@@ -161,7 +165,9 @@ class PythonAdapter:
             clock=self._clock,
             sleep=self._sleep,
             async_sleep=self._async_sleep,
+            wall_clock=self._wall_clock,
         )
+        started_at = self._wall_clock()
         with _isolated_process_state(self._project_dir):
             with collecting_declarations() as declared:
                 function = _load(self._target)
@@ -191,12 +197,13 @@ class PythonAdapter:
                         message=f"Agent returned {type(result).__name__}, expected str.",
                     )
             seconds = max(self._clock() - started, 0.0)
+            finished_at = self._wall_clock()
 
         if recorder.failure is not None:
             raise recorder.failure
 
         steps: list[MessageStep | ToolCallStep] = [
-            MessageStep(step=1, role="user", content=message)
+            MessageStep(step=1, role="user", content=message, at=started_at)
         ]
         for call in recorder.calls:
             steps.append(
@@ -207,14 +214,22 @@ class PythonAdapter:
                     result=call.result,
                     error=call.error,
                     mocked=call.mocked,
+                    at=call.at,
                     seconds=call.seconds,
                 )
             )
         if reply is not None:
             steps.append(
-                MessageStep(step=len(steps) + 1, role="assistant", content=reply, seconds=seconds)
+                MessageStep(
+                    step=len(steps) + 1,
+                    role="assistant",
+                    content=reply,
+                    at=finished_at,
+                    seconds=seconds,
+                )
             )
         return Trace(
+            started_at=started_at,
             steps=list(steps),
             errors=[error] if error is not None else [],
             usage=Usage(seconds=seconds),

@@ -11,6 +11,7 @@ from covenant.cli.help import VowCommand
 from covenant.cli.options import NoColorOpt, OutputOpt, QuietOpt, VerboseOpt, apply_shared
 from covenant.cli.theme import BROKEN, KEPT, UNDECIDED
 from covenant.core.exit_codes import ExitCode, UsageError, VerdictExit
+from covenant.core.trace import Trace
 from covenant.services.connect import connect_result
 from covenant.services.doctor import Status, exit_code_for, run_checks, to_records
 from covenant.services.doctor_checks import build_checks, vow_yaml_problem
@@ -26,6 +27,27 @@ ConnectOpt = Annotated[
     ),
 ]
 
+TraceOutOpt = Annotated[
+    Path | None,
+    typer.Option(
+        "--trace-out",
+        help=(
+            "With --connect, save the test turn's trace to FILE as JSON Lines (.jsonl): "
+            "one step per line with a UTC timestamp, then a summary line."
+        ),
+        dir_okay=False,
+    ),
+]
+
+
+def _write_trace(target: Path, trace: Trace) -> None:
+    """Write `trace` as JSONL; an unwritable path is a usage error, not a traceback."""
+    try:
+        target.write_text(trace.to_jsonl(), encoding="utf-8", newline="\n")
+    except OSError as exc:
+        raise UsageError(f"Cannot write trace to {target}: {exc.strerror or exc}") from exc
+
+
 _STATUS_STYLES = {
     Status.PASS.value: KEPT,
     Status.WARN.value: UNDECIDED,
@@ -37,12 +59,19 @@ def doctor_command(
     ctx: typer.Context,
     path: PathArg = Path("."),
     connect: ConnectOpt = False,
+    trace_out: TraceOutOpt = None,
     output: OutputOpt = None,
     quiet: QuietOpt = False,
     verbose: VerboseOpt = False,
     no_color: NoColorOpt = False,
 ) -> None:
-    """Check Python, project files, schemas, the agent adapter and writable storage."""
+    """Check the project and agent; --connect --trace-out FILE saves the trace as JSONL.
+
+    Checks Python, project files, schemas, the agent adapter and writable storage.
+    With --connect it also sends one test turn to the agent. Add --trace-out FILE to
+    save that turn's trace as a JSON Lines (.jsonl) file: one step per line with its
+    UTC timestamp, then a final summary line with errors, usage and the start time.
+    """
     printer = apply_shared(ctx, output, quiet, verbose, no_color)
     if not path.is_dir():
         raise UsageError(f"{path} is not a directory")
@@ -51,10 +80,15 @@ def doctor_command(
     results = run_checks(build_checks(path))
     problem = vow_yaml_problem(path)
     config_error = None
+    if trace_out is not None and not connect:
+        raise UsageError("--trace-out needs --connect.")
     if connect and problem is None:
         check = connect_result(path)
         results = (*results, check.result)
         config_error = check.config_error
+        if trace_out is not None and check.trace is not None:
+            _write_trace(trace_out, check.trace)
+            printer.info(f"trace written to {trace_out}")
     printer.records(to_records(results), _STATUS_STYLES, animate=True)
 
     if problem is not None:

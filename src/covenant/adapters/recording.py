@@ -18,12 +18,21 @@ from collections.abc import Awaitable, Callable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from covenant.core.mocks import MockedToolError, MockOutcome, MockState, RunFailure
 from covenant.core.trace import TraceError
 
 Clock = Callable[[], float]
+WallClock = Callable[[], datetime]
+
+
+def utc_now() -> datetime:
+    """The current time, timezone-aware UTC."""
+    return datetime.now(UTC)
+
+
 Sleeper = Callable[[float], None]
 AsyncSleeper = Callable[[float], Awaitable[None]]
 
@@ -38,6 +47,7 @@ class RecordedCall:
     error: TraceError | None
     mocked: bool
     seconds: float
+    at: datetime | None = None
 
 
 class RunRecorder:
@@ -54,8 +64,10 @@ class RunRecorder:
         clock: Clock = time.perf_counter,
         sleep: Sleeper = time.sleep,
         async_sleep: AsyncSleeper = asyncio.sleep,
+        wall_clock: WallClock = utc_now,
     ) -> None:
         self._mocks = mocks
+        self._wall_clock = wall_clock
         self.clock = clock
         self.sleep = sleep
         self.async_sleep = async_sleep
@@ -112,7 +124,8 @@ class RunRecorder:
         mocked: bool,
     ) -> None:
         seconds = max(self.clock() - started, 0.0)
-        self.calls.append(RecordedCall(tool, args, result, error, mocked, seconds))
+        at = self._wall_clock() - timedelta(seconds=seconds)  # when the call began
+        self.calls.append(RecordedCall(tool, args, result, error, mocked, seconds, at))
 
 
 @dataclass(frozen=True)

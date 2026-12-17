@@ -85,6 +85,7 @@ class ConnectCheck:
 
     result: CheckResult
     config_error: ConfigError | None = None
+    trace: Trace | None = None
 
 
 def connect_result(root: Path) -> ConnectCheck:
@@ -112,7 +113,8 @@ def connect_result(root: Path) -> ConnectCheck:
         error = trace.errors[0]
         detail = f"agent raised {error.kind}: {error.message} ({seconds})"
         row = CheckResult("agent_connect", Status.WARN, detail, "Check the agent runs on its own.")
-        return ConnectCheck(row)
+        return ConnectCheck(row, trace=trace)
     return ConnectCheck(
-        CheckResult("agent_connect", Status.PASS, f"agent replied in {seconds}", "")
+        CheckResult("agent_connect", Status.PASS, f"agent replied in {seconds}", ""),
+        trace=trace,
     )

@@ -145,7 +145,10 @@ Running it again is safe: existing files are skipped and never overwritten. The 
 vow doctor my-agent         # checks Python, files, versions, adapter target, writable state
 vow doctor my-agent -o json # [{name, status, detail, fix}]
 vow doctor my-agent --connect # also send one test turn to the agent (Python adapter only)
+vow doctor my-agent --connect --trace-out trace.jsonl # also save that turn's trace as JSON Lines
 ```
+
+`--trace-out FILE` (needs `--connect`) writes the test turn's trace as JSON Lines, one record per line: each step with its UTC `at` time, then a final `summary` line with `started_at`, `errors` and `usage`. It is an export only; stored traces stay YAML. The file is written even if the agent raised, so you can inspect a failed turn.
 
 Each check is `pass`, `warn` or `fail`, with a fix for anything that isn't a pass. Without `--connect` it works offline and never runs your code. With `--connect` it imports your agent and sends it one test message, so your code does run, with real (unmocked) tools; it adds an `agent_connect` row. That row is `fail` (exit 4) if the agent can't be started, and `warn` if it started but raised. If a `@tool` contradicts `vow.yaml`, it exits 3 before the agent is called (see "Declaring tools" below). A fresh project warns until `agent.target` in `vow.yaml` points at your agent. Exit 0 if nothing failed, 3 if `vow.yaml` is missing or invalid, 4 for any other fail. The `schemas_valid` check validates every project file against its schema, the same way `vow draft lint` does.
 

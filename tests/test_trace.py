@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import io
+import json
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
@@ -117,3 +119,83 @@ def test_trace_unknown_key_rejected() -> None:
 def test_trace_unknown_step_type_rejected() -> None:
     with pytest.raises(ValidationError):
         Trace.model_validate({"steps": [{"type": "nope", "step": 1}]})
+
+
+def test_trace_jsonl_round_trip_is_lossless() -> None:
+    trace = _sample()
+
+    restored = Trace.from_jsonl(trace.to_jsonl())
+
+    assert restored == trace
+
+
+def test_trace_jsonl_has_one_line_per_step_then_summary() -> None:
+    trace = _sample()
+
+    lines = trace.to_jsonl().splitlines()
+
+    assert len(lines) == len(trace.steps) + 1
+    assert [json.loads(line)["type"] for line in lines] == [
+        "message",
+        "tool_call",
+        "tool_call",
+        "message",
+        "summary",
+    ]
+
+
+def test_trace_jsonl_empty_trace_is_only_summary() -> None:
+    text = Trace().to_jsonl()
+
+    assert len(text.splitlines()) == 1
+    assert Trace.from_jsonl(text) == Trace()
+
+
+def test_trace_jsonl_keeps_non_ascii_text_on_one_line() -> None:
+    trace = Trace(
+        steps=[MessageStep(step=1, role="user", content="line one\nà¤¥à¥ˆà¤‚à¤•à¥à¤¯à¥‚ â‚¹5")]
+    )
+
+    assert len(trace.to_jsonl().splitlines()) == 2
+    assert Trace.from_jsonl(trace.to_jsonl()) == trace
+
+
+def test_trace_from_jsonl_missing_summary_gives_default_usage() -> None:
+    line = MessageStep(step=1, role="user", content="hi").model_dump_json()
+
+    trace = Trace.from_jsonl(line + "\n\n")
+
+    assert len(trace.steps) == 1
+    assert trace.usage == Usage()
+
+
+@pytest.mark.parametrize(
+    ("text", "message"),
+    [
+        ("not json\n", "Line 1: not valid JSON"),
+        ("[1]\n", "Line 1: expected a JSON object"),
+        ('{"type": "bogus"}\n', "Line 1"),
+        (
+            '{"type": "summary"}\n{"type": "message", "step": 1, "role": "user", "content": "x"}\n',
+            "Line 2: nothing may follow the summary",
+        ),
+    ],
+)
+def test_trace_from_jsonl_bad_input_raises_value_error_naming_line(text: str, message: str) -> None:
+    with pytest.raises(ValueError, match=message):
+        Trace.from_jsonl(text)
+
+
+def test_trace_jsonl_round_trips_timestamps_as_iso_utc() -> None:
+    at = datetime(2026, 12, 17, 9, 30, 15, 250000, tzinfo=UTC)
+    trace = Trace(
+        started_at=at,
+        steps=[MessageStep(step=1, role="user", content="hi", at=at)],
+    )
+
+    text = trace.to_jsonl()
+
+    first, summary = (json.loads(line) for line in text.splitlines())
+    assert first["at"] == "2026-12-17T09:30:15.250000Z"
+    assert summary["started_at"] == "2026-12-17T09:30:15.250000Z"
+    assert Trace.from_jsonl(text) == trace
