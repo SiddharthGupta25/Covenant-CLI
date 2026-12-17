@@ -14,7 +14,7 @@ import pytest
 
 from covenant.adapters.python_adapter import PythonAdapter
 from covenant.adapters.recording import ToolInfo
-from covenant.core.case_schema import ToolMock
+from covenant.core.case_schema import MockSpec, ToolMock
 from covenant.core.mocks import MockExhaustedError, RunFailure, UnmockedToolError
 from covenant.core.trace import ToolCallStep, Trace
 
@@ -48,15 +48,18 @@ def _ticks() -> Callable[[], float]:
     return lambda: float(next(counter))
 
 
-def _mocks(**specs: dict[str, Any]) -> dict[str, ToolMock]:
-    return {name.replace("__", "."): ToolMock.model_validate(s) for name, s in specs.items()}
+def _mocks(**specs: dict[str, Any] | str) -> dict[str, MockSpec]:
+    return {
+        name.replace("__", "."): "live" if s == "live" else ToolMock.model_validate(s)
+        for name, s in specs.items()
+    }
 
 
 def _run(adapter: PythonAdapter, message: str = "Oslo") -> Trace:
     return asyncio.run(adapter.run(message))
 
 
-def _adapter(root: Path, mocks: dict[str, ToolMock] | None, **kwargs: Any) -> PythonAdapter:
+def _adapter(root: Path, mocks: dict[str, MockSpec] | None, **kwargs: Any) -> PythonAdapter:
     return PythonAdapter("tool_agent:run", root, clock=_ticks(), mocks=mocks, **kwargs)
 
 
@@ -283,3 +286,113 @@ def test_run_default_wall_clock_is_timezone_aware_utc(tmp_path: Path) -> None:
 
     assert trace.started_at is not None
     assert trace.started_at.utcoffset() == timedelta(0)
+
+
+_TWO_TOOL_AGENT = """\
+from covenant import tool
+
+CALLS = []
+
+@tool(changes_state=False, name="flights.search")
+def search(city):
+    CALLS.append(("search", city))
+    return {"real": city}
+
+@tool(changes_state=True, name="payments.charge")
+def charge(amount):
+    CALLS.append(("charge", amount))
+    return {"real": amount}
+
+def run(message, session):
+    found = search(message)
+    paid = charge(5)
+    return f"{found} {paid}"
+"""
+
+
+def test_run_live_tool_runs_for_real_while_a_mocked_tool_stays_mocked(tmp_path: Path) -> None:
+    source = _TWO_TOOL_AGENT.replace(
+        'CALLS.append(("charge", amount))', "open('charged.txt', 'w').write('x')"
+    )
+    _write(tmp_path, source)
+    adapter = _adapter(
+        tmp_path, _mocks(flights__search="live", payments__charge={"result": {"ok": 1}})
+    )
+
+    trace = _run(adapter)
+
+    search, charge = _tool_steps(trace)
+    assert (search.tool, search.result, search.mocked) == (
+        "flights.search",
+        {"real": "Oslo"},
+        False,
+    )
+    assert (charge.tool, charge.result, charge.mocked) == ("payments.charge", {"ok": 1}, True)
+    assert not (tmp_path / "charged.txt").exists()
+
+
+def test_run_live_tool_does_not_unlock_other_unlisted_tools(tmp_path: Path) -> None:
+    _write(tmp_path, _TWO_TOOL_AGENT)
+    adapter = _adapter(tmp_path, _mocks(flights__search="live"))
+
+    with pytest.raises(UnmockedToolError, match="payments.charge"):
+        _run(adapter)
+
+
+def test_run_live_tool_real_exception_is_a_tool_error_not_a_run_failure(tmp_path: Path) -> None:
+    source = """\
+    from covenant import tool
+
+    @tool(changes_state=False, name="flights.search")
+    def search(city):
+        raise ConnectionError("down")
+
+    def run(message, session):
+        try:
+            search(message)
+        except ConnectionError:
+            return "recovered"
+        return "no error"
+    """
+    _write(tmp_path, source)
+
+    trace = _run(_adapter(tmp_path, _mocks(flights__search="live")))
+
+    (call,) = _tool_steps(trace)
+    assert call.error is not None
+    assert (call.error.kind, call.error.message, call.mocked) == ("ConnectionError", "down", False)
+    assert trace.steps[-1].content == "recovered"  # type: ignore[union-attr]
+    assert trace.errors == []
+
+
+def test_run_live_async_tool_runs_for_real_and_is_recorded(tmp_path: Path) -> None:
+    source = """\
+    from covenant import tool
+
+    @tool(changes_state=False, name="flights.search")
+    async def search(city):
+        return {"real": city}
+
+    async def run(message, session):
+        return str(await search(message))
+    """
+    _write(tmp_path, source)
+
+    trace = _run(_adapter(tmp_path, _mocks(flights__search="live")))
+
+    (call,) = _tool_steps(trace)
+    assert (call.result, call.mocked) == ({"real": "Oslo"}, False)
+
+
+def test_run_live_tool_sequence_state_resets_for_each_run(tmp_path: Path) -> None:
+    _write(tmp_path, _TWO_TOOL_AGENT)
+    adapter = _adapter(
+        tmp_path,
+        _mocks(flights__search="live", payments__charge={"sequence": [{"result": 1}]}),
+    )
+
+    first = _run(adapter)
+    second = _run(adapter)
+
+    assert [s.result for s in _tool_steps(first)] == [{"real": "Oslo"}, 1]
+    assert [s.result for s in _tool_steps(second)] == [{"real": "Oslo"}, 1]

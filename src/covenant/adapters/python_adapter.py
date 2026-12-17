@@ -31,7 +31,7 @@ from covenant.adapters.recording import (
     recording,
     utc_now,
 )
-from covenant.core.case_schema import ToolMock
+from covenant.core.case_schema import MockSpec
 from covenant.core.mocks import MockState
 from covenant.core.trace import MessageStep, ToolCallStep, Trace, TraceError, Usage
 
@@ -122,7 +122,7 @@ class PythonAdapter:
         project_dir: Path,
         clock: Clock = time.perf_counter,
         *,
-        mocks: Mapping[str, ToolMock] | None = None,
+        mocks: Mapping[str, MockSpec] | None = None,
         sleep: Sleeper = time.sleep,
         async_sleep: AsyncSleeper = asyncio.sleep,
         check_tools: ToolCheck | None = None,
