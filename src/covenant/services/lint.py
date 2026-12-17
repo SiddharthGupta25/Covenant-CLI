@@ -15,7 +15,7 @@ from typing import Generic, TypeVar
 
 from pydantic import BaseModel
 
-from covenant.core.case_schema import Case
+from covenant.core.case_schema import LIVE, Case
 from covenant.core.charter_schema import Charter
 from covenant.core.gate_schema import Gate
 from covenant.core.located_error import ConfigError, LocatedError
@@ -42,27 +42,33 @@ class Loaded(Generic[ModelT]):  # noqa: UP046 - PEP 695 syntax needs Python 3.12
 
 @dataclass(frozen=True)
 class LintReport:
-    """Every problem found, in file order. Empty means the project is clean."""
+    """Every problem found, in file order. Empty `findings` means the project is clean.
+
+    `warnings` are things worth a look that do not make the project invalid, so
+    they never affect `clean` or the exit code.
+    """
 
     findings: tuple[LocatedError, ...]
+    warnings: tuple[LocatedError, ...] = ()
 
     @property
     def clean(self) -> bool:
-        """True when no problem was found."""
+        """True when no error was found (warnings do not count)."""
         return not self.findings
 
     def to_records(self) -> list[dict[str, str | int | None]]:
-        """Stable machine shape: `[{file, line, field, message, fix}]`."""
-        return [
-            {
-                "file": f.file,
-                "line": f.line,
-                "field": f.field,
-                "message": f.message,
-                "fix": f.fix,
-            }
-            for f in self.findings
-        ]
+        """Stable machine shape of the errors: `[{file, line, field, message, fix}]`."""
+        return [_record(f) for f in self.findings]
+
+
+def _record(f: LocatedError) -> dict[str, str | int | None]:
+    return {
+        "file": f.file,
+        "line": f.line,
+        "field": f.field,
+        "message": f.message,
+        "fix": f.fix,
+    }
 
 
 def _load(
@@ -121,6 +127,23 @@ def _unknown_tools(case: Loaded[Case], tools: set[str]) -> list[LocatedError]:
     return found
 
 
+def _live_state_changing(case: Loaded[Case], project: ProjectConfig) -> list[LocatedError]:
+    """Warn for each `live` tool declared `changes_state: true`: the case changes real state."""
+    found: list[LocatedError] = []
+    for tool, spec in case.model.mocks.items():
+        declared = project.tools.get(tool)
+        if spec != LIVE or declared is None or not declared.changes_state:
+            continue
+        found.append(
+            case.source.error(
+                ("mocks", tool),
+                f"`{tool}` is `live` and changes state, so this case will change real state",
+                "Mock it with `result` or `error`, or keep `live` only against a test environment.",
+            )
+        )
+    return found
+
+
 def _missing_file(case: Loaded[Case], root: Path) -> list[LocatedError]:
     reference = case.model.for_each
     if reference is None:
@@ -155,6 +178,7 @@ def lint_project(root: Path, *, require_core_files: bool = True) -> LintReport:
     mistake is not reported twice.
     """
     problems: list[LocatedError] = []
+    warnings: list[LocatedError] = []
 
     project = _present(root, VOW_FILE, ProjectConfig, problems, require_core_files)
     charter = _present(root, CHARTER_FILE, Charter, problems, require_core_files)
@@ -171,8 +195,10 @@ def lint_project(root: Path, *, require_core_files: bool = True) -> LintReport:
             problems.extend(_unknown_promises(case, promise_ids))
         if tools is not None:
             problems.extend(_unknown_tools(case, tools))
+        if project is not None:
+            warnings.extend(_live_state_changing(case, project.model))
         problems.extend(_missing_file(case, root))
-    return LintReport(tuple(problems))
+    return LintReport(tuple(problems), tuple(warnings))
 
 
 def _present(

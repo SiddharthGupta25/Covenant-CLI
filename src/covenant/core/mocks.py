@@ -8,7 +8,8 @@ sleeper (sync or async), so tests never wait.
 Two situations stop the whole run rather than being reported as an agent error:
 a call to a tool with no mock, and a sequence that has run out. Both raise a
 `RunFailure`; nothing here ever repeats the last value or falls back to the real
-tool.
+tool. The one exception is a tool the case marks `live`: that is an explicit
+opt-in, answered with a call-through outcome and never counted.
 """
 
 from __future__ import annotations
@@ -18,7 +19,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from covenant.core.case_schema import ToolMock
+from covenant.core.case_schema import MockSpec
 from covenant.core.exit_codes import EnvironmentFailure
 
 
@@ -62,17 +63,27 @@ class MockedToolError(Exception):
 
 @dataclass(frozen=True)
 class MockOutcome:
-    """What one mocked call does: wait `delay` seconds, then fail or return."""
+    """What one call does: wait `delay` seconds, then fail or return.
+
+    `live` means call through: the caller runs the real function and the other
+    fields are unused. Only a tool the case names as `live` ever gets this.
+    """
 
     result: Any = None
     error: str | None = None
     delay: float = 0.0
+    live: bool = False
+
+    @classmethod
+    def call_through(cls) -> MockOutcome:
+        """The outcome for a `live` tool: run the real function."""
+        return cls(live=True)
 
 
 class MockState:
     """Mocks for one case plus how many times each tool has been called."""
 
-    def __init__(self, mocks: Mapping[str, ToolMock]) -> None:
+    def __init__(self, mocks: Mapping[str, MockSpec]) -> None:
         self._mocks = dict(mocks)
         self._calls: dict[str, int] = {}
 
@@ -81,12 +92,16 @@ class MockState:
 
         Raises `UnmockedToolError` if there is no mock for it and
         `MockExhaustedError` if its sequence has no step left. A fixed or error
-        mock answers every call the same way. Results are copied, so an agent
-        that edits one cannot change what the next call returns.
+        mock answers every call the same way. A `live` tool returns
+        `MockOutcome.call_through()` and keeps no call count. Results are
+        copied, so an agent that edits one cannot change what the next call
+        returns.
         """
         mock = self._mocks.get(tool)
         if mock is None:
             raise UnmockedToolError(tool)
+        if isinstance(mock, str):  # the schema allows only the string `live`
+            return MockOutcome.call_through()
         index = self._calls.get(tool, 0)
         self._calls[tool] = index + 1
         if mock.sequence is None:

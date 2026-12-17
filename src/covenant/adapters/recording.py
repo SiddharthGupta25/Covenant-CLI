@@ -75,19 +75,22 @@ class RunRecorder:
         self.failure: RunFailure | None = None
 
     def mock_outcome(self, tool: str) -> MockOutcome | None:
-        """The mocked outcome for the next call, or None in live mode.
+        """The mocked outcome for the next call, or None when the real tool runs.
 
-        Raises the `RunFailure` (unmocked tool, exhausted sequence) after
-        remembering it on `failure`.
+        None means live mode (no mocks at all) or a tool the case marks `live`;
+        either way the caller runs the real function and records it as not
+        mocked. Raises the `RunFailure` (unmocked tool, exhausted sequence)
+        after remembering it on `failure`.
         """
         if self._mocks is None:
             return None
         try:
-            return self._mocks.next_outcome(tool)
+            outcome = self._mocks.next_outcome(tool)
         except RunFailure as exc:
             if self.failure is None:
                 self.failure = exc
             raise
+        return None if outcome.live else outcome
 
     def record_real(
         self,

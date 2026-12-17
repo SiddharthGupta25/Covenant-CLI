@@ -34,6 +34,8 @@ def lint_command(
 
     report = lint_project(path)
     printer.findings(report.to_records())
+    for warning in report.warnings:
+        printer.warning(warning.render())
 
     if not report.clean:
         count = len(report.findings)

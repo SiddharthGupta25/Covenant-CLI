@@ -8,9 +8,9 @@ multi-turn cases is S4; this schema only describes them.
 
 from __future__ import annotations
 
-from typing import Annotated, Any, Self
+from typing import Annotated, Any, Literal, Self
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import Discriminator, Field, Tag, field_validator, model_validator
 from pydantic_core import PydanticCustomError
 
 from covenant.core.identifiers import StableId
@@ -64,6 +64,22 @@ class ToolMock(_Outcome):
         return self
 
 
+LIVE = "live"
+"""The one string a mock may be: run the real tool instead of a canned outcome."""
+
+
+def _mock_kind(value: Any) -> str:
+    """Pick the union branch so a bad string is reported against `live`, not `ToolMock`."""
+    return LIVE if isinstance(value, str) else "mock"
+
+
+MockSpec = Annotated[
+    Annotated[Literal["live"], Tag(LIVE)] | Annotated[ToolMock, Tag("mock")],
+    Discriminator(_mock_kind),
+]
+"""A case's entry for one tool: canned outcomes, or `live` to call the real function."""
+
+
 class Expectations(CovenantModel):
     """Expected values after the run."""
 
@@ -80,7 +96,7 @@ class Case(CovenantModel):
     for_each: NonEmptyStr | None = None
     input: NonEmptyStr | None = None
     turns: Annotated[list[Turn], Field(min_length=1)] = Field(default_factory=list)
-    mocks: dict[str, ToolMock] = Field(default_factory=dict)
+    mocks: dict[str, MockSpec] = Field(default_factory=dict)
     expect: Expectations = Field(default_factory=Expectations)
 
     @field_validator("tests")

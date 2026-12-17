@@ -162,7 +162,15 @@
     },
     "mocks": {
       "additionalProperties": {
-        "$ref": "#/$defs/ToolMock"
+        "oneOf": [
+          {
+            "const": "live",
+            "type": "string"
+          },
+          {
+            "$ref": "#/$defs/ToolMock"
+          }
+        ]
       },
       "title": "Mocks",
       "type": "object"

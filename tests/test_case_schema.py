@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from covenant.core.case_schema import Case
+from covenant.core.case_schema import Case, ToolMock
 from covenant.core.located_error import ConfigError, LocatedError
 from covenant.core.validation import validate_model
 from covenant.core.yaml_loader import load_yaml_text
@@ -44,6 +44,13 @@ def _load(text: str) -> Case:
     return validate_model(load_yaml_text(text, "cases/c.yaml"), Case, {1})
 
 
+def _mock(case: Case, tool: str) -> ToolMock:
+    """The canned mock for `tool`; fails the test if it is `live`."""
+    spec = case.mocks[tool]
+    assert isinstance(spec, ToolMock)
+    return spec
+
+
 def _errors(text: str) -> tuple[LocatedError, ...]:
     loaded = load_yaml_text(text, "cases/c.yaml")
     with pytest.raises(ConfigError) as info:
@@ -68,7 +75,7 @@ def test_case_template_example_from_docs_validates() -> None:
 
     assert case.input == "Find me a flight to {city}."
     assert case.for_each == "data/cities.yaml"
-    mock = case.mocks["flights.search"]
+    mock = _mock(case, "flights.search")
     assert mock.sequence is not None
     assert [step.error for step in mock.sequence] == ["timeout", None]
     assert mock.sequence[1].result == {"count": 3}
@@ -86,14 +93,14 @@ def test_case_minimal_file_gets_empty_defaults() -> None:
 def test_case_single_result_mock_keeps_its_value() -> None:
     case = _load(_MINIMAL + "mocks:\n  a.b: {result: [1, 2]}\n")
 
-    assert case.mocks["a.b"].result == [1, 2]
+    assert _mock(case, "a.b").result == [1, 2]
 
 
 @pytest.mark.parametrize("empty_result", ["null", "0", "false", "''", "[]"])
 def test_case_falsy_result_is_still_a_result(empty_result: str) -> None:
     case = _load(_MINIMAL + f"mocks:\n  a.b: {{result: {empty_result}}}\n")
 
-    assert case.mocks["a.b"].has_result
+    assert _mock(case, "a.b").has_result
 
 
 def test_case_input_and_turns_together_are_rejected() -> None:
@@ -176,11 +183,45 @@ def test_case_mock_delay_is_allowed_on_outcomes_and_steps() -> None:
         + "  a.seq:\n    sequence: [{result: 1, delay: 1}, {error: boom}]\n"
     )
 
-    assert case.mocks["a.slow"].delay == 2.5
-    assert case.mocks["a.fail"].delay == 0
-    seq = case.mocks["a.seq"].sequence
+    assert _mock(case, "a.slow").delay == 2.5
+    assert _mock(case, "a.fail").delay == 0
+    seq = _mock(case, "a.seq").sequence
     assert seq is not None
     assert [step.delay for step in seq] == [1, None]
+
+
+def test_case_live_mock_is_accepted_next_to_canned_mocks() -> None:
+    case = _load(_MINIMAL + "mocks:\n  a.real: live\n  a.fake: {result: 1}\n")
+
+    assert case.mocks["a.real"] == "live"
+    assert _mock(case, "a.fake").result == 1
+
+
+@pytest.mark.parametrize(
+    "value",
+    ["Live", "LIVE", "mock", "''", "'live '", "real", "true", "1", "[live]"],
+)
+def test_case_mock_with_other_value_than_live_is_rejected(value: str) -> None:
+    errors = _errors(_MINIMAL + f"mocks:\n  a.b: {value}\n")
+
+    assert errors[0].field.startswith("mocks.a.b")
+    assert errors[0].line == 6
+
+
+@pytest.mark.parametrize(
+    "mock",
+    ["{live: true}", "{live: true, result: 1}", "{result: 1, delay: 1, live: true}"],
+)
+def test_case_live_cannot_be_mixed_into_a_mock_mapping(mock: str) -> None:
+    errors = _errors(_MINIMAL + f"mocks:\n  a.b: {mock}\n")
+
+    assert errors[0].field.startswith("mocks.a.b")
+
+
+def test_case_result_that_is_the_word_live_is_still_a_canned_result() -> None:
+    case = _load(_MINIMAL + "mocks:\n  a.b: {result: live}\n")
+
+    assert _mock(case, "a.b").result == "live"
 
 
 @pytest.mark.parametrize(

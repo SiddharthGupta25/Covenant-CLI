@@ -328,3 +328,86 @@ def test_check_schemas_valid_catches_what_version_only_check_missed(project: Pat
 
     assert result.status is Status.FAIL
     assert "charter.yaml" in result.detail
+
+
+# --- live tools --------------------------------------------------------------------
+
+
+def _declare_tools(root: Path, tools: str) -> None:
+    text = (root / "vow.yaml").read_text(encoding="utf-8")
+    (root / "vow.yaml").write_text(text.replace("tools: {}", f"tools:\n{tools}"), encoding="utf-8")
+
+
+_TOOLS = "  search_flights: {changes_state: false}\n  book_flight: {changes_state: true}"
+
+
+def test_lint_project_live_tool_declared_read_only_is_clean(project: Path) -> None:
+    _declare_tools(project, _TOOLS)
+    _write(project, "cases/extra.yaml", _case(extra="mocks:\n  search_flights: live\n"))
+
+    report = lint_project(project)
+
+    assert report.clean
+    assert report.warnings == ()
+
+
+def test_lint_project_live_tool_not_declared_is_an_error_with_file_and_line(project: Path) -> None:
+    _write(project, "cases/extra.yaml", _case(extra="mocks:\n  search_flights: live\n"))
+
+    (finding,) = lint_project(project).findings
+
+    assert (finding.file, finding.field, finding.line) == (
+        "cases/extra.yaml",
+        "mocks.search_flights",
+        6,
+    )
+    assert "vow.yaml" in finding.fix
+
+
+def test_lint_project_live_state_changing_tool_is_a_warning_not_an_error(project: Path) -> None:
+    _declare_tools(project, _TOOLS)
+    _write(project, "cases/extra.yaml", _case(extra="mocks:\n  book_flight: live\n"))
+
+    report = lint_project(project)
+
+    assert report.clean
+    (warning,) = report.warnings
+    assert (warning.file, warning.field, warning.line) == (
+        "cases/extra.yaml",
+        "mocks.book_flight",
+        6,
+    )
+    assert "real state" in warning.message
+
+
+def test_lint_project_mocked_state_changing_tool_has_no_warning(project: Path) -> None:
+    _declare_tools(project, _TOOLS)
+    _write(project, "cases/extra.yaml", _case(extra="mocks:\n  book_flight: {result: ok}\n"))
+
+    assert lint_project(project).warnings == ()
+
+
+def test_draft_lint_live_state_changing_tool_warns_on_stderr_and_exits_0(
+    project: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _declare_tools(project, _TOOLS)
+    _write(project, "cases/extra.yaml", _case(extra="mocks:\n  book_flight: live\n"))
+
+    code, out, err = _lint(capsys, project, "--output", "json")
+
+    assert code == 0
+    assert json.loads(out) == []
+    assert "warning" in err
+    assert "cases/extra.yaml:6" in err
+
+
+def test_draft_lint_warning_is_still_shown_with_quiet(
+    project: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _declare_tools(project, _TOOLS)
+    _write(project, "cases/extra.yaml", _case(extra="mocks:\n  book_flight: live\n"))
+
+    code, _out, err = _lint(capsys, project, "--quiet")
+
+    assert code == 0
+    assert "book_flight" in err
