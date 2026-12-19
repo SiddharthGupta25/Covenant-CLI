@@ -36,16 +36,26 @@ Before writing code, briefly state key assumptions or trade-offs if requirements
    - **Blockers / Notes (if any):** Key decisions, caveats, or environment details needed to resume smoothly.
 3. Confirm to the user that `docs/hand-off.md` has been updated before concluding.
 
-## Current state
+## Layout and environment
 
-The project is in **early implementation**. It is a git repository (remote: `SiddharthGupta25/Covenant-CLI`, branches named `<issue>-<slice>-<topic>`, one PR per issue). S1 and S2 are done. S3 is in progress: the trace model and tool declarations (#18) and the Python adapter with `vow doctor --connect` (#19) are merged. Still to do in S3: the sample agent and `@tool` mocks. Track detail in `docs/progress.md`.
+The project is in **early implementation**. It is a git repository (remote: `SiddharthGupta25/Covenant-CLI`, branches named `<issue>-<slice>-<topic>`, one PR per issue). Status and next task: read `docs/progress.md` first (and `docs/hand-off.md` if present).
 
 Layout:
 
-- `src/covenant/`: the package, laid out as `cli/` (Typer commands, output), `services/` (init, doctor, lint, connect, settings, schema export), `adapters/` (adapter protocol, Python adapter, LangGraph and OpenAI wrappers) and `core/` (exit codes, YAML loader, validation, located errors, trace, tool declarations, the four file schemas). A test keeps `core/` free of imports from services, CLI and adapters. Schemas are exported to `src/covenant/schemas/*.json`, and a drift test checks them.
+- `src/covenant/`: the package, laid out as `cli/` (Typer commands, output), `services/` (init, doctor, lint, connect, settings, schema export), `adapters/` (adapter protocol, Python adapter, LangGraph and OpenAI wrappers) and `core/` (exit codes, YAML loader, validation, located errors, trace, tool declarations, tool mocks, the four file schemas). A test keeps `core/` free of imports from services, CLI and adapters. Schemas are exported to `src/covenant/schemas/*.json`, and a drift test checks them.
 - `tests/`: pytest, with one file per area (`test_doctor.py`, `test_init.py`, `test_lint.py`, `test_trace.py`, `test_python_adapter.py`, schema and loader tests).
 - `pyproject.toml`, `uv.lock`, `README.md` and `.github/workflows/ci.yml`.
 - Run checks with `uv run pytest`, `uv run ruff check src tests`, `uv run ruff format --check src tests` and `uv run mypy --strict src tests`. The suite must pass on Linux and Windows (CI runs both); a few tests skip on Windows, see `docs/progress.md`.
+
+Development environments: the project is developed on two machines, **Windows** and **Fedora Linux** (zsh), and CI runs Linux and Windows. All code must work on both:
+
+- Use `pathlib.Path` for paths, never hard-coded `/` or `\` separators or drive letters. Open text files with an explicit `encoding="utf-8"` and write YAML with `\n` line endings, so output is identical on both OSes.
+- Do not rely on POSIX-only behaviour (file modes, symlinks, `fcntl`, signals, `os.fork`) or on Windows-only modules without a guard. Skip tests that need them with `pytest.mark.skipif(sys.platform == ...)` and record the skip in `docs/progress.md`.
+- Spawn subprocesses with argument lists (no `shell=True`) and use `sys.executable` rather than `python` or `python3`. Tests must not assume a shell, `/tmp`, or a particular home directory; use `tmp_path`.
+- Assert on `Path` objects or normalised paths in tests, not on strings containing separators.
+- Keep git line endings stable: do not commit CRLF files; rely on `.gitattributes` or `core.autocrlf` rather than editing line endings by hand.
+- Shell commands in docs and in this file are written for zsh/bash; give a PowerShell equivalent when they differ (env vars, path syntax).
+- Before finishing work, run the full check suite on the machine you are on. If a change touches paths, files, subprocesses or the terminal, say that it still needs checking on the other OS.
 
 Docs in `docs/`:
 
@@ -100,4 +110,4 @@ Regenerate the PDFs with:
 uv run --no-project --with reportlab --with pyyaml python docs/build_brd.py
 uv run --no-project --with reportlab python docs/build_brochure.py
 ```
-Both scripts register Windows fonts from `C:/Windows/Fonts` (Segoe UI, Georgia, Consolas), so they only run on Windows unless you change the font paths. They write the PDF next to the script.
+Both scripts register Windows fonts from `C:/Windows/Fonts` (Segoe UI, Georgia, Consolas), so they only run on the Windows machine, not on Fedora, unless you change the font paths. They write the PDF next to the script.
