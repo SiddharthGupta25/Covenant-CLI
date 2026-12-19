@@ -95,13 +95,15 @@ def test_run_case_each_case_starts_its_sequence_from_the_top(tmp_path: Path) -> 
     assert _replies(_run(second, tmp_path)) == ["turn 1: failed:timeout"]
 
 
-def test_run_case_agent_error_stops_later_turns(tmp_path: Path) -> None:
-    run = _runs(tmp_path, "err", "turns:\n  - user: boom\n  - user: later\nmocks: {}\n")[0]
+def test_run_case_agent_error_is_recorded_and_later_turns_still_run(tmp_path: Path) -> None:
+    body = "turns:\n  - user: boom\n  - user: later\nmocks:\n  flights.search: {result: ok}\n"
+    run = _runs(tmp_path, "err", body)[0]
 
     trace = _run(run, tmp_path)
 
-    assert [e.kind for e in trace.errors] == ["RuntimeError"]
-    assert [s.content for s in trace.steps if isinstance(s, MessageStep)] == ["boom"]
+    assert [(e.kind, e.message) for e in trace.errors] == [("RuntimeError", "boom")]
+    assert _replies(trace) == ["turn 1: ok"]
+    assert [s.content for s in trace.steps if isinstance(s, MessageStep)][:2] == ["boom", "later"]
 
 
 def test_run_case_unmocked_tool_raises_run_failure(tmp_path: Path) -> None:

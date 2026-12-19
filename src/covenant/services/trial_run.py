@@ -34,8 +34,8 @@ async def run_case(run: CaseRun, target: str, project_dir: Path) -> Trace:
 
     Raises `AdapterError` (agent cannot be loaded) or `RunFailure` (unmocked
     tool, exhausted sequence) unchanged; the caller decides how to report them.
-    An agent that raises ends the conversation early: later turns are not sent,
-    and the error is in the returned trace.
+    An agent that raises does not stop the conversation: its error is recorded
+    in the returned trace and the remaining turns are still sent.
     """
     mocks = case_mocks(run)
     adapter = PythonAdapter(target, project_dir, mocks=mocks)
@@ -45,6 +45,4 @@ async def run_case(run: CaseRun, target: str, project_dir: Path) -> Trace:
     for message in run.messages:
         trace = await adapter.run(message, mock_state=state, session=session)
         traces.append(trace)
-        if trace.errors:
-            break
     return Trace.join(traces)
