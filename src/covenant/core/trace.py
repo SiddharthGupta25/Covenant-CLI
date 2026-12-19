@@ -10,6 +10,7 @@ services or the CLI.
 from __future__ import annotations
 
 import json
+from collections.abc import Sequence
 from datetime import datetime
 from typing import Annotated, Any, Literal, Self
 
@@ -92,6 +93,29 @@ class Trace(TraceModel):
         if any(b <= a for a, b in zip(numbers, numbers[1:], strict=False)):
             raise ValueError("Step numbers must strictly increase.")
         return self
+
+    @classmethod
+    def join(cls, parts: Sequence[Trace]) -> Trace:
+        """One trace for a conversation: the turns' steps in order, renumbered from 1.
+
+        Errors are concatenated, token counts and seconds summed, and
+        `started_at` is the first turn's. No parts gives an empty trace.
+        """
+        steps = [
+            step.model_copy(update={"step": number})
+            for number, step in enumerate((s for part in parts for s in part.steps), start=1)
+        ]
+        usage = Usage(
+            input_tokens=sum(p.usage.input_tokens for p in parts),
+            output_tokens=sum(p.usage.output_tokens for p in parts),
+            seconds=sum(p.usage.seconds for p in parts),
+        )
+        return cls(
+            started_at=parts[0].started_at if parts else None,
+            steps=steps,
+            errors=[e for part in parts for e in part.errors],
+            usage=usage,
+        )
 
     def to_jsonl(self) -> str:
         """Serialise as JSON Lines: one line per step, then one `summary` line.

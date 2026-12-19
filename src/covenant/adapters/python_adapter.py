@@ -113,6 +113,13 @@ def _load(target: str) -> Callable[..., Any]:
     return function  # type: ignore[no-any-return]
 
 
+def _state_for(mocks: Mapping[str, MockSpec] | None, given: MockState | None) -> MockState | None:
+    """No state in live mode; otherwise the caller's state, or a fresh one."""
+    if mocks is None:
+        return None
+    return given if given is not None else MockState(mocks)
+
+
 class PythonAdapter:
     """Runs a Python agent function and records one run as a `Trace`."""
 
@@ -131,8 +138,9 @@ class PythonAdapter:
         """`mocks=None` runs real tools; a mapping (even empty) is mocked mode.
 
         Build one adapter per case: mock state (sequence positions) is created
-        fresh for every `run`, so nothing carries over between runs. A
-        multi-turn case needs state shared across turns; that comes with S4.
+        fresh for every `run` unless the caller passes one in, so nothing
+        carries over between runs by default. A multi-turn case passes the same
+        `MockState` and `session` to each turn's `run`.
 
         `check_tools` is called with the `@tool` declarations found while the
         agent imported, before the agent is called. Whatever it raises stops
@@ -153,15 +161,26 @@ class PythonAdapter:
         """The `@tool` declarations seen when the agent last loaded (empty before a run)."""
         return self._declared
 
-    async def run(self, message: str) -> Trace:
+    async def run(
+        self,
+        message: str,
+        *,
+        mock_state: MockState | None = None,
+        session: dict[str, Any] | None = None,
+    ) -> Trace:
         """Call the agent once. Exceptions it raises are recorded, not propagated.
+
+        `mock_state` and `session` default to fresh ones. Pass the same objects
+        to successive calls to run the turns of one conversation: sequence
+        mocks then continue where the last turn stopped and the agent sees its
+        earlier session data. `mock_state` is ignored in live mode.
 
         Raises `RunFailure` (an unmocked tool call or an exhausted mock
         sequence) even if the agent caught it: that failure ends the run and is
         never recorded as an agent error.
         """
         recorder = RunRecorder(
-            None if self._mocks is None else MockState(self._mocks),
+            _state_for(self._mocks, mock_state),
             clock=self._clock,
             sleep=self._sleep,
             async_sleep=self._async_sleep,
@@ -174,7 +193,11 @@ class PythonAdapter:
             self._declared = tuple(declared)
             if self._check_tools is not None:
                 self._check_tools(self._declared)
-            args: tuple[Any, ...] = (message, {}) if _takes_session(function) else (message,)
+            args: tuple[Any, ...] = (
+                (message, {} if session is None else session)
+                if _takes_session(function)
+                else (message,)
+            )
             started = self._clock()
             error: TraceError | None = None
             reply: str | None = None

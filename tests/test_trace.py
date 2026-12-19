@@ -199,3 +199,30 @@ def test_trace_jsonl_round_trips_timestamps_as_iso_utc() -> None:
     assert first["at"] == "2026-12-17T09:30:15.250000Z"
     assert summary["started_at"] == "2026-12-17T09:30:15.250000Z"
     assert Trace.from_jsonl(text) == trace
+
+
+def test_join_renumbers_steps_and_sums_usage() -> None:
+    from covenant.core.trace import MessageStep, Trace, TraceError, Usage
+
+    a = Trace(
+        steps=[MessageStep(step=1, role="user", content="a")],
+        errors=[TraceError(kind="E", message="m")],
+        usage=Usage(input_tokens=1, output_tokens=2, seconds=0.5),
+    )
+    b = Trace(
+        steps=[MessageStep(step=1, role="user", content="b")],
+        usage=Usage(input_tokens=3, output_tokens=4, seconds=1.0),
+    )
+
+    joined = Trace.join([a, b])
+
+    assert [s.step for s in joined.steps] == [1, 2]
+    assert [e.kind for e in joined.errors] == ["E"]
+    assert (joined.usage.input_tokens, joined.usage.output_tokens) == (4, 6)
+    assert joined.usage.seconds == pytest.approx(1.5)
+
+
+def test_join_of_nothing_is_an_empty_trace() -> None:
+    from covenant.core.trace import Trace
+
+    assert Trace.join([]) == Trace()
