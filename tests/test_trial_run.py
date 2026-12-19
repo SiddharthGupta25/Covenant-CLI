@@ -9,11 +9,13 @@ from pathlib import Path
 import pytest
 
 from covenant.adapters.base import AdapterError
-from covenant.core.mocks import UnmockedToolError
+from covenant.core.exit_codes import ExitCode
+from covenant.core.mocks import MockExhaustedError, UnmockedToolError
 from covenant.core.trace import MessageStep, ToolCallStep, Trace
 from covenant.services.trial_expand import CaseRun, expand_case
-from covenant.services.trial_run import case_mocks, run_case
+from covenant.services.trial_run import case_mocks, run_case, run_cases
 from covenant.services.trial_select import load_cases
+from covenant.services.trial_store import load_trace, save_trace
 
 _AGENT = """\
 from covenant import tool
@@ -118,3 +120,78 @@ def test_run_case_bad_target_raises_adapter_error(tmp_path: Path) -> None:
 
     with pytest.raises(AdapterError):
         asyncio.run(run_case(run, "nope:run", tmp_path))
+
+
+def _two_runs(root: Path, first_body: str, second_body: str) -> list[CaseRun]:
+    return _runs(root, "a-first", first_body) + _runs(root, "b-second", second_body)
+
+
+def test_run_cases_failed_case_is_recorded_and_the_rest_still_run(tmp_path: Path) -> None:
+    runs = _two_runs(
+        tmp_path, "input: a\nmocks: {}\n", "input: b\nmocks: {flights.search: {result: ok}}\n"
+    )
+
+    report = asyncio.run(run_cases(runs, "agent:run", tmp_path))
+
+    first, second = report.results
+    assert first.failure is not None and "no mock for it" in first.failure
+    assert [e.kind for e in first.trace.errors] == ["UnmockedToolError"]
+    assert first.trace.errors[0].message == first.failure
+    assert second.failure is None and second.trace.errors == []
+    assert report.aborted is None
+    assert report.exit_code is ExitCode.ENVIRONMENT_FAILURE
+
+
+def test_run_cases_adapter_error_stops_the_run_and_leaves_cases_unrun(tmp_path: Path) -> None:
+    runs = _two_runs(tmp_path, "input: a\n", "input: b\n")
+
+    report = asyncio.run(run_cases(runs, "nope:run", tmp_path))
+
+    assert report.results == ()
+    assert report.aborted is not None and "nope" in report.aborted
+    assert report.exit_code is ExitCode.ENVIRONMENT_FAILURE
+
+
+def test_run_cases_all_ok_exits_zero(tmp_path: Path) -> None:
+    runs = _runs(tmp_path, "fine", "input: a\n")
+
+    report = asyncio.run(run_cases(runs, "agent:run", tmp_path))
+
+    assert [r.failure for r in report.results] == [None]
+    assert report.exit_code is ExitCode.OK
+
+
+def test_run_cases_agent_exception_is_not_an_infrastructure_failure(tmp_path: Path) -> None:
+    runs = _runs(tmp_path, "err", "input: boom\nmocks: {}\n")
+
+    report = asyncio.run(run_cases(runs, "agent:run", tmp_path))
+
+    assert report.results[0].failure is None
+    assert report.exit_code is ExitCode.OK
+
+
+def test_run_case_failure_on_later_turn_carries_the_whole_conversation(tmp_path: Path) -> None:
+    body = (
+        "turns:\n  - user: a\n  - user: b\n"
+        "mocks:\n  flights.search:\n    sequence:\n      - result: 1\n"
+    )
+    run = _runs(tmp_path, "late", body)[0]
+
+    with pytest.raises(MockExhaustedError) as caught:
+        _run(run, tmp_path)
+
+    trace = caught.value.trace
+    assert trace is not None
+    contents = [s.content for s in trace.steps if isinstance(s, MessageStep)]
+    assert contents[:3] == ["a", "turn 1: 1", "b"]  # the agent caught it and replied anyway
+    assert [(e.kind, e.turn) for e in trace.errors] == [("MockExhaustedError", 2)]
+    assert [s.step for s in trace.steps] == list(range(1, len(trace.steps) + 1))
+
+
+def test_run_cases_failed_trace_can_be_stored_and_reloaded(tmp_path: Path) -> None:
+    runs = _runs(tmp_path, "bare", "input: a\nmocks: {}\n")
+
+    result = asyncio.run(run_cases(runs, "agent:run", tmp_path)).results[0]
+    path = save_trace(tmp_path, "r", result.run.run_id, result.trace)
+
+    assert load_trace(path) == result.trace

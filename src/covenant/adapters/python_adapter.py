@@ -176,8 +176,9 @@ class PythonAdapter:
         earlier session data. `mock_state` is ignored in live mode.
 
         Raises `RunFailure` (an unmocked tool call or an exhausted mock
-        sequence) even if the agent caught it: that failure ends the run and is
-        never recorded as an agent error.
+        sequence) even if the agent caught it: that failure ends the run. The
+        trace up to that point, with the failure as its last error, is on the
+        exception's `trace`, so a failed run can still be stored and reported.
         """
         recorder = RunRecorder(
             _state_for(self._mocks, mock_state),
@@ -210,7 +211,8 @@ class PythonAdapter:
                         if inspect.isawaitable(result):
                             result = await result
             except Exception as exc:
-                error = TraceError(kind=type(exc).__name__, message=str(exc))
+                if exc is not recorder.failure:  # a RunFailure is recorded below
+                    error = TraceError(kind=type(exc).__name__, message=str(exc))
             else:
                 if isinstance(result, str):
                     reply = result
@@ -221,9 +223,6 @@ class PythonAdapter:
                     )
             seconds = max(self._clock() - started, 0.0)
             finished_at = self._wall_clock()
-
-        if recorder.failure is not None:
-            raise recorder.failure
 
         steps: list[MessageStep | ToolCallStep] = [
             MessageStep(step=1, role="user", content=message, at=started_at)
@@ -251,9 +250,17 @@ class PythonAdapter:
                     seconds=seconds,
                 )
             )
-        return Trace(
+        errors = [error] if error is not None else []
+        failure = recorder.failure
+        if failure is not None:
+            errors.append(TraceError(kind=type(failure).__name__, message=str(failure)))
+        trace = Trace(
             started_at=started_at,
             steps=list(steps),
-            errors=[error] if error is not None else [],
+            errors=errors,
             usage=Usage(seconds=seconds),
         )
+        if failure is not None:
+            failure.trace = trace
+            raise failure
+        return trace

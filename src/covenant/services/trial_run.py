@@ -9,12 +9,16 @@ adapter isolates process state), so only `session` carries over.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from covenant.adapters.base import AdapterError
 from covenant.adapters.python_adapter import PythonAdapter
 from covenant.core.case_schema import MockSpec
-from covenant.core.mocks import MockState
+from covenant.core.exit_codes import ExitCode
+from covenant.core.mocks import MockState, RunFailure
 from covenant.core.trace import Trace
 from covenant.services.trial_expand import CaseRun
 
@@ -34,6 +38,7 @@ async def run_case(run: CaseRun, target: str, project_dir: Path) -> Trace:
 
     Raises `AdapterError` (agent cannot be loaded) or `RunFailure` (unmocked
     tool, exhausted sequence) unchanged; the caller decides how to report them.
+    A `RunFailure` carries the whole conversation so far on its `trace`.
     An agent that raises does not stop the conversation: its error is recorded
     in the returned trace and the remaining turns are still sent.
     """
@@ -43,6 +48,60 @@ async def run_case(run: CaseRun, target: str, project_dir: Path) -> Trace:
     session: dict[str, Any] = {}
     traces: list[Trace] = []
     for message in run.messages:
-        trace = await adapter.run(message, mock_state=state, session=session)
+        try:
+            trace = await adapter.run(message, mock_state=state, session=session)
+        except RunFailure as failure:
+            if failure.trace is not None:
+                failure.trace = Trace.join([*traces, failure.trace])
+            raise
         traces.append(trace)
     return Trace.join(traces)
+
+
+@dataclass(frozen=True)
+class CaseResult:
+    """Outcome of one run: its trace, and the infrastructure failure that ended it, if any."""
+
+    run: CaseRun
+    trace: Trace
+    failure: str | None = None
+    """Why the run stopped early (unmocked tool, exhausted sequence); None when it completed.
+
+    The trace then holds everything up to that point, ending with the failure as an error.
+    """
+
+
+@dataclass(frozen=True)
+class TrialReport:
+    """What `run_cases` did. Verdicts are not part of it yet (checks come later)."""
+
+    results: tuple[CaseResult, ...]
+    aborted: str | None = None
+    """Set when the agent could not be loaded at all; the remaining cases were not run."""
+
+    @property
+    def exit_code(self) -> ExitCode:
+        """4 if any run failed or the run was aborted, else 0."""
+        failed = self.aborted is not None or any(r.failure is not None for r in self.results)
+        return ExitCode.ENVIRONMENT_FAILURE if failed else ExitCode.OK
+
+
+async def run_cases(runs: Sequence[CaseRun], target: str, project_dir: Path) -> TrialReport:
+    """Run every case in order, treating infrastructure failures per their scope.
+
+    A `RunFailure` belongs to one case: it is recorded with its partial trace
+    and the next case runs.
+    An `AdapterError` means the agent cannot be loaded, which holds for every
+    case, so the run stops there and the remaining cases are not attempted.
+    """
+    results: list[CaseResult] = []
+    for run in runs:
+        try:
+            trace = await run_case(run, target, project_dir)
+        except RunFailure as exc:
+            results.append(CaseResult(run, exc.trace or Trace(), str(exc)))
+        except AdapterError as exc:
+            return TrialReport(tuple(results), aborted=str(exc))
+        else:
+            results.append(CaseResult(run, trace))
+    return TrialReport(tuple(results))
