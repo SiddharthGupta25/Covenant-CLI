@@ -14,6 +14,7 @@ from covenant.cli.init_cmd import register as register_init
 from covenant.cli.options import NoColorOpt, OutputOpt, QuietOpt, VerboseOpt, apply_shared
 from covenant.cli.output import OutputFormat, Printer, Settings
 from covenant.cli.theme import TAGLINE
+from covenant.cli.trial_cmd import register as register_trial
 from covenant.core.exit_codes import ExitCode, VowError
 
 _PARSER_USAGE_STATUS = 2
@@ -82,6 +83,8 @@ for _name, _help in GROUPS.items():
     _group = _make_group(_name, _help)
     if _name == "draft":
         register_lint(_group)
+    if _name == "trial":
+        register_trial(_group)
     app.add_typer(_group, name=_name)
 
 register_init(app)

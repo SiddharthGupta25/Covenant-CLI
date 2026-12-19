@@ -207,6 +207,26 @@ A `live` tool is observed, not controlled. Once `vow trial run` lands (S4), a ch
 
 Mocks need the Python adapter for now. HTTP and command agents stop at level 2 until the local mock tool server (VL-35) is built.
 
+## Running cases: `vow trial run`
+
+```
+vow trial run [PATH] [--case ID] [--tag TAG] [--promise ID] [--file GLOB]
+```
+
+Runs every case in `cases/` (or the selected ones) against the Python agent in `vow.yaml` and stores one trace per run as YAML in `.covenant/runs/<run-id>/<case-id>.yaml`. Selectors are repeatable; different kinds must all match, values of one kind are alternatives, and a selection that matches nothing is exit 3. A `for_each` case runs once per dataset row (`<case-id>--<row>`); a multi-turn case runs as one conversation with shared mock state.
+
+There are no checks or verdicts yet, so a run reports only whether it finished:
+
+| Status | Meaning | Exit |
+|---|---|---|
+| `completed` | The agent replied. | 0 |
+| `agent_error` | The agent raised; the error and its turn are in the trace. | 0 |
+| `failed` | The run could not finish (unmocked tool, exhausted mock sequence). Its trace holds everything up to the failure, ending with the failure as an error. | 4 |
+
+A case with no `mocks:` key would run its tools for real, so `vow trial run` asks first (on stderr, default no). Decline and nothing runs: add `mocks:` to the case and run again. `--yes` skips the question; without a terminal (CI, pipes) it is required, otherwise the command exits 3.
+
+A failed run does not stop the others. If the agent cannot be loaded at all, the run stops and exits 4. The summary goes to stdout (`--output json|yaml` for the full structure); progress, failures and the real-tools warning go to stderr.
+
 ## Roadmap
 
 | Slice | Scope |
