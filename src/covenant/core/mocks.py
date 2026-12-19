@@ -21,13 +21,18 @@ from typing import Any
 
 from covenant.core.case_schema import MockSpec
 from covenant.core.exit_codes import EnvironmentFailure
+from covenant.core.trace import Trace
 
 
 class RunFailure(EnvironmentFailure):
     """The run cannot continue: an agent, tool or environment failure (exit code 4).
 
     A `VowError`, so the CLI prints it without a traceback and exits 4.
+    `trace` is set by whoever ran the agent: what happened up to the failure,
+    ending with the failure itself as an error. It is None until then.
     """
+
+    trace: Trace | None = None
 
 
 class UnmockedToolError(RunFailure):

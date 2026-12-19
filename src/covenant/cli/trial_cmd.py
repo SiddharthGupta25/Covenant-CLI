@@ -1,0 +1,133 @@
+"""`vow trial run`: thin CLI wrapper over the trial service."""
+
+from __future__ import annotations
+
+import sys
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Annotated
+
+import typer
+
+from covenant.cli.help import VowCommand
+from covenant.cli.options import NoColorOpt, OutputOpt, QuietOpt, VerboseOpt, apply_shared
+from covenant.cli.output import OutputFormat, Printer
+from covenant.cli.theme import BROKEN, UNDECIDED
+from covenant.core.exit_codes import ExitCode, UsageError, VerdictExit
+from covenant.services.trial import AGENT_ERROR, FAILED, TrialPlan, execute_trial, plan_trial
+from covenant.services.trial_select import CaseSelector
+
+PathArg = Annotated[Path, typer.Argument(help="Project directory. Defaults to the current one.")]
+CaseOpt = Annotated[
+    list[str] | None, typer.Option("--case", help="Run the case with this id (repeatable).")
+]
+TagOpt = Annotated[
+    list[str] | None, typer.Option("--tag", help="Run cases with this tag (repeatable).")
+]
+PromiseOpt = Annotated[
+    list[str] | None,
+    typer.Option("--promise", help="Run cases that test this promise id (repeatable)."),
+]
+FileOpt = Annotated[
+    list[str] | None,
+    typer.Option("--file", help="Run cases whose file matches this glob, e.g. 'cases/refund*'."),
+]
+
+YesOpt = Annotated[
+    bool,
+    typer.Option(
+        "--yes", "-y", help="Run cases that have no `mocks:` (real tools) without asking."
+    ),
+]
+
+_STYLES = {FAILED: BROKEN, AGENT_ERROR: UNDECIDED}
+
+
+def run_command(
+    ctx: typer.Context,
+    path: PathArg = Path("."),
+    case: CaseOpt = None,
+    tag: TagOpt = None,
+    promise: PromiseOpt = None,
+    file: FileOpt = None,
+    yes: YesOpt = False,
+    output: OutputOpt = None,
+    quiet: QuietOpt = False,
+    verbose: VerboseOpt = False,
+    no_color: NoColorOpt = False,
+) -> None:
+    """Run cases against the agent and store one trace per run.
+
+    Selectors combine: different kinds must all match, values of one kind are
+    alternatives. Traces go to .covenant/runs/<run-id>/. No checks or verdicts
+    yet. A case with no `mocks:` key runs its real tools, so you are asked to
+    confirm first (--yes skips the question; without a terminal it is required).
+    Exit 0 means every run completed, 4 means a run could not finish
+    (unmocked tool, exhausted mock sequence, agent cannot be loaded).
+    """
+    printer = apply_shared(ctx, output, quiet, verbose, no_color)
+    if not path.is_dir():
+        raise UsageError(f"{path} is not a directory")
+    selector = CaseSelector(
+        cases=tuple(case or ()),
+        tags=tuple(tag or ()),
+        promises=tuple(promise or ()),
+        files=tuple(file or ()),
+    )
+    printer.info(f"running cases in {path}")
+
+    plan = plan_trial(path, selector)
+    if plan.live_cases:
+        _confirm_real_tools(plan, yes, printer)
+
+    summary = execute_trial(plan, datetime.now(UTC))
+
+    if printer.settings.output is OutputFormat.TABLE:
+        printer.records(summary.to_records(), _STYLES)
+    else:
+        printer.result(summary.to_data())
+    for row in summary.cases:
+        if row.status == FAILED:
+            printer.error(f"{row.run_id}: {row.detail}")
+        elif row.status == AGENT_ERROR:
+            printer.warning(f"{row.run_id}: the agent raised ({row.detail})")
+    if summary.aborted is not None:
+        printer.error(f"agent could not be loaded: {summary.aborted}")
+    if summary.exit_code is not ExitCode.OK:
+        raise VerdictExit(summary.exit_code, "one or more runs could not finish")
+    printer.info(f"traces in {summary.directory}")
+
+
+def _confirm_real_tools(plan: TrialPlan, yes: bool, printer: Printer) -> None:
+    """Get consent before cases without `mocks:` run their real tools.
+
+    The question goes to stderr so stdout stays machine-readable. Without a
+    terminal there is nobody to ask, so `--yes` is required. Declining or
+    refusing raises `UsageError` (exit 3) telling the user to add mocks.
+    """
+    names = ", ".join(plan.live_cases)
+    message = f"No `mocks:` in: {names}. Their tools will run for real."
+    fix = "Add a `mocks:` section to those cases (or `flights.search: live` per tool), then re-run."
+    if yes:
+        printer.warning(message)
+        return
+    if not _can_ask():
+        raise UsageError(f"{message} Cannot ask without a terminal; pass --yes to allow it. {fix}")
+    printer.warning(message)
+    if not _ask("Run them with real tools anyway?"):
+        raise UsageError(f"Cancelled: nothing was run. {fix}")
+
+
+def _can_ask() -> bool:
+    """True when stdin is a terminal a person can answer on."""
+    return sys.stdin.isatty()
+
+
+def _ask(question: str) -> bool:
+    """Yes/no question on stderr, default no."""
+    return typer.confirm(question, default=False, err=True)
+
+
+def register(group: typer.Typer) -> None:
+    """Attach `run` to the `trial` command group."""
+    group.command("run", cls=VowCommand)(run_command)
