@@ -51,9 +51,15 @@ def _option_rows(command: Any, ctx: Any) -> list[tuple[str, str]]:
 
 
 def render_help(command: Any, ctx: Any, console: Console | None = None) -> None:
-    """Print help for a command or group to stdout."""
+    """Print help for a command or group to stdout.
+
+    The root help first clears the visible screen, but only on a real terminal, so piped
+    or redirected output stays clean.
+    """
     console = console or Console(highlight=False)
     is_root = ctx.parent is None
+    if is_root:
+        console.clear()
     parts: list[RenderableType] = []
     if is_root:
         parts.append(boxed(logo_header(f"v{__version__}")))

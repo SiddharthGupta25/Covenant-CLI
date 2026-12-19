@@ -82,3 +82,21 @@ def test_root_help_doctor_line_mentions_jsonl() -> None:
     out = " ".join(runner.invoke(app, ["--help"]).stdout.split())
 
     assert "saves the trace as JSONL" in out
+
+
+_CLEAR_SCREEN = "\x1b[2J"
+
+
+def test_root_help_on_terminal_clears_screen_first(fake_terminal: None) -> None:
+    out = runner.invoke(app, ["--help"]).stdout
+
+    assert out.startswith(_CLEAR_SCREEN)
+
+
+def test_root_help_when_piped_does_not_clear_screen() -> None:
+    assert _CLEAR_SCREEN not in runner.invoke(app, ["--help"]).stdout
+
+
+@pytest.mark.parametrize("group", list(GROUPS))
+def test_group_help_on_terminal_does_not_clear_screen(group: str, fake_terminal: None) -> None:
+    assert _CLEAR_SCREEN not in runner.invoke(app, [group, "--help"]).stdout
