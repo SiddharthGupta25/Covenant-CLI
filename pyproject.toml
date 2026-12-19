@@ -9,13 +9,19 @@ dependencies = [
     "rich>=13",
     "pydantic>=2.6",
     "ruamel.yaml>=0.18",
+    "jsonschema>=4.26.0",
 ]
 
 [project.scripts]
 vow = "covenant.cli.app:main"
 
 [dependency-groups]
-dev = ["ruff>=0.5", "mypy>=1.10", "pytest>=8"]
+dev = [
+    "ruff>=0.5",
+    "mypy>=1.10",
+    "pytest>=8",
+    "types-jsonschema>=4.26.0.20261006",
+]
 
 [build-system]
 requires = ["hatchling"]

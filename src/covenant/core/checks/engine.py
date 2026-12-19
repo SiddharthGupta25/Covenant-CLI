@@ -59,7 +59,7 @@ def evaluate_promise(
         )
         return no_decision(f"Invalid parameters for check '{check.name}': {problems}")
 
-    inputs = params.model_dump(mode="json")
+    inputs = params.model_dump(mode="json", by_alias=True)
     try:
         outcome = check.evaluate(CheckContext(trace=trace, level=level), params)
         return Verdict(
