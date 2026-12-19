@@ -1,6 +1,6 @@
 [project]
 name = "covenant-cli"
-version = "0.1.0.dev0"
+version = "0.1.0+qa"
 description = "Test the vows your agents make."
 readme = "README.md"
 requires-python = ">=3.11"
