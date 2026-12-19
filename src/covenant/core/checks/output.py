@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Callable
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from typing import Any, Literal
 
 from jsonschema import Draft202012Validator
@@ -20,6 +20,7 @@ from jsonschema.exceptions import SchemaError
 from pydantic import ConfigDict, Field, field_validator, model_validator
 
 from covenant.core.checks.base import Check, CheckContext, CheckParams, Outcome
+from covenant.core.checks.numbers import to_decimal
 from covenant.core.trace import MessageStep
 
 _Decision = tuple[bool, str]
@@ -180,14 +181,6 @@ def _json_schema(ctx: CheckContext, p: JsonSchemaParams) -> Outcome:
     return _on_reply(ctx, decide)
 
 
-def _number(text: str) -> Decimal | None:
-    try:
-        value = Decimal(text.strip())
-    except InvalidOperation:
-        return None
-    return value if value.is_finite() else None
-
-
 def _numeric_within(ctx: CheckContext, p: NumericWithinParams) -> Outcome:
     expected = Decimal(str(p.expected))
     tolerance = Decimal(str(p.tolerance))
@@ -201,7 +194,7 @@ def _numeric_within(ctx: CheckContext, p: NumericWithinParams) -> Outcome:
             if found is None:
                 return False, "Reply has no number matching the extract pattern."
             subject = found.group(1)
-        actual = _number(subject)
+        actual = to_decimal(subject)
         if actual is None:
             return False, "Reply is not a finite number."
         if abs(actual - expected) <= allowed:
