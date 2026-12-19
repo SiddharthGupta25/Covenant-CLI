@@ -213,15 +213,37 @@ Mocks need the Python adapter for now. HTTP and command agents stop at level 2 u
 vow trial run [PATH] [--case ID] [--tag TAG] [--promise ID] [--file GLOB]
 ```
 
-Runs every case in `cases/` (or the selected ones) against the Python agent in `vow.yaml` and stores one trace per run as YAML in `.covenant/runs/<run-id>/<case-id>.yaml`. Selectors are repeatable; different kinds must all match, values of one kind are alternatives, and a selection that matches nothing is exit 3. A `for_each` case runs once per dataset row (`<case-id>--<row>`); a multi-turn case runs as one conversation with shared mock state.
+Runs every case in `cases/` (or the selected ones) against the Python agent in `vow.yaml`, checks the promises each case lists under `tests:` and stores, per run, the trace (`<case-id>.yaml`) and the verdicts (`<case-id>.verdicts.yaml`) in `.covenant/runs/<run-id>/`. Selectors are repeatable; different kinds must all match, values of one kind are alternatives, and a selection that matches nothing is exit 3. A `for_each` case runs once per dataset row (`<case-id>--<row>`); a multi-turn case runs as one conversation with shared mock state.
 
-There are no checks or verdicts yet, so a run reports only whether it finished:
+Each promise in `charter.yaml` has a `check: {type: ..., <parameters>}`. A verdict is `kept`, `broken` or `undecided`, and records the check, its inputs and the trace step that decided it. Too little evidence is never a pass: an unknown check type, bad parameters, a check that needs a higher connection level than the run reached (for example a tool check on an agent that records no tool calls, level 1), an empty trace or a missing reply is `undecided`.
 
-| Status | Meaning | Exit |
-|---|---|---|
-| `completed` | The agent replied. | 0 |
-| `agent_error` | The agent raised; the error and its turn are in the trace. | 0 |
-| `failed` | The run could not finish (unmocked tool, exhausted mock sequence). Its trace holds everything up to the failure, ending with the failure as an error. | 4 |
+Built-in checks: `equals`, `contains`, `matches`, `not_matches`, `json_schema`, `numeric_within` (on `target: reply`, the last agent message); `tool_called`, `tool_not_called`, `max_calls`, `called_before`, `argument_equals`, `argument_max`, `argument_min`, `loop` (need level 2); `max_steps` (level 2); `max_cost` (any level; zero recorded tokens is undecided).
+
+`json_schema` takes the schema inline (`schema:`) or as a file inside the project (`schema_file: schemas/reply.json`); give exactly one.
+
+Third-party checks load from the `covenant.checks` entry-point group. The entry point's name is the check's name and must be namespaced (`acme.foo`), because built-in names are reserved; its target is a `Check` (or a function returning one). A plugin that fails to load is reported on stderr and its promises come out `undecided`.
+
+`vow draft lint` also flags an unknown check type, invalid check parameters and an unusable `schema_file`, with the line of the mistake.
+
+A promise judged over several runs is `broken` if any run broke it, else `undecided` if any run was undecided, else `kept`. In a run of all cases, a promise no case tests is `undecided`; with `--case`, `--tag` and the like it is shown as `not tested`. A run that could not finish keeps any `broken` verdict, but nothing in it is `kept`.
+
+Exit codes follow the required promises (`must`, `must_never`); `should` promises are reported but never change the code:
+
+| Exit | Meaning |
+|---|---|
+| 0 | Every required promise kept. |
+| 1 | A required promise is broken. |
+| 2 | A required promise is undecided (and none broken). |
+| 3 | Bad usage or charter, for example a case that tests a promise the charter lacks. |
+| 4 | A run could not finish (unmocked tool, exhausted mock sequence, agent cannot be loaded). Wins over 1 and 2. |
+
+Each run itself has a status:
+
+| Status | Meaning |
+|---|---|
+| `completed` | The agent replied. |
+| `agent_error` | The agent raised; the error and its turn are in the trace. |
+| `failed` | The run could not finish. Its trace holds everything up to the failure, ending with the failure as an error. |
 
 A case with no `mocks:` key would run its tools for real, so `vow trial run` asks first (on stderr, default no). Decline and nothing runs: add `mocks:` to the case and run again. `--yes` skips the question; without a terminal (CI, pipes) it is required, otherwise the command exits 3.
 

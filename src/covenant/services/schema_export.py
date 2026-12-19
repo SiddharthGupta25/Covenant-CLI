@@ -19,6 +19,8 @@ from covenant.core.case_schema import Case
 from covenant.core.charter_schema import Charter
 from covenant.core.gate_schema import Gate, list_parameters_in_schema
 from covenant.core.project_schema import ProjectConfig
+from covenant.core.verdicts_file import VerdictsFile
+from covenant.services.trial_store import TraceFile
 
 DIALECT = "https://json-schema.org/draft/2020-12/schema"
 SCHEMA_DIR = Path(__file__).resolve().parent.parent / "schemas"
@@ -29,6 +31,8 @@ FILE_TYPES: dict[str, type[BaseModel]] = {
     "charter": Charter,
     "case": Case,
     "gate": Gate,
+    "trace": TraceFile,
+    "verdicts": VerdictsFile,
 }
 
 

@@ -13,15 +13,23 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Generic, TypeVar
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 from covenant.core.case_schema import LIVE, Case
 from covenant.core.charter_schema import Charter
+from covenant.core.checks.registry import CheckRegistry
 from covenant.core.gate_schema import Gate
 from covenant.core.located_error import ConfigError, LocatedError
 from covenant.core.project_schema import ProjectConfig
 from covenant.core.validation import validate_model
 from covenant.core.yaml_loader import LoadedYaml, load_yaml_file
+from covenant.services.check_files import (
+    SCHEMA_FILE_KEY,
+    SchemaFileError,
+    read_schema_file,
+    schema_file_reference,
+)
+from covenant.services.check_plugins import load_registry
 
 SUPPORTED_VERSIONS = frozenset({1})
 VOW_FILE = "vow.yaml"
@@ -144,6 +152,63 @@ def _live_state_changing(case: Loaded[Case], project: ProjectConfig) -> list[Loc
     return found
 
 
+def _bad_checks(
+    charter: Loaded[Charter], root: Path, registry: CheckRegistry
+) -> list[LocatedError]:
+    """Flag promises whose check type is unknown, whose parameters are invalid or whose file is bad.
+
+    Only the static part of a check is judged here; whether it can decide
+    (connection level, evidence) is known only at run time.
+    """
+    found: list[LocatedError] = []
+    for index, promise in enumerate(charter.model.promises):
+        spec = promise.check
+        where = ("promises", index, "check")
+        check = registry.get(spec.type)
+        if check is None:
+            found.append(_unknown_check(charter, where, spec.type, registry))
+            continue
+        try:
+            check.params_model.model_validate(spec.params)
+        except ValidationError as error:
+            for detail in error.errors():
+                path = (*where, *(part for part in detail["loc"] if part != "__root__"))
+                found.append(
+                    charter.source.error(
+                        path,
+                        f"invalid parameter for check `{spec.type}`: {detail['msg']}",
+                        f"See the parameters of `{spec.type}` in the docs.",
+                    )
+                )
+            continue
+        reference = schema_file_reference(spec)
+        if reference is not None:
+            try:
+                read_schema_file(root, reference)
+            except SchemaFileError as problem:
+                found.append(
+                    charter.source.error((*where, SCHEMA_FILE_KEY), str(problem), problem.fix)
+                )
+    return found
+
+
+def _unknown_check(
+    charter: Loaded[Charter], where: tuple[str | int, ...], name: str, registry: CheckRegistry
+) -> LocatedError:
+    reason = registry.unavailable_reason(name)
+    if reason is not None:
+        return charter.source.error(
+            (*where, "type"),
+            f"check plugin `{name}` could not be loaded: {reason}",
+            "Install or fix the plugin that provides it.",
+        )
+    return charter.source.error(
+        (*where, "type"),
+        f"unknown check type `{name}`",
+        _suggest(name, registry.names()) or "Use one of the built-in check types or a plugin's.",
+    )
+
+
 def _missing_file(case: Loaded[Case], root: Path) -> list[LocatedError]:
     reference = case.model.for_each
     if reference is None:
@@ -169,13 +234,16 @@ def _missing_file(case: Loaded[Case], root: Path) -> list[LocatedError]:
     return []
 
 
-def lint_project(root: Path, *, require_core_files: bool = True) -> LintReport:
+def lint_project(
+    root: Path, *, require_core_files: bool = True, registry: CheckRegistry | None = None
+) -> LintReport:
     """Validate the project in `root` and check references between its files.
 
     `require_core_files` reports a missing `vow.yaml` or `charter.yaml` as a
     problem; callers that report missing files themselves turn it off. A
     cross-file check runs only when both files it compares are valid, so one
-    mistake is not reported twice.
+    mistake is not reported twice. `registry` holds the known check types (the
+    built-in checks plus installed plugins by default).
     """
     problems: list[LocatedError] = []
     warnings: list[LocatedError] = []
@@ -185,6 +253,9 @@ def lint_project(root: Path, *, require_core_files: bool = True) -> LintReport:
     if (root / GATE_FILE).is_file():
         _load(root, GATE_FILE, Gate, problems)
 
+    if charter is not None:
+        known_checks = registry if registry is not None else load_registry().registry
+        problems.extend(_bad_checks(charter, root, known_checks))
     promise_ids = {p.id for p in charter.model.promises} if charter else None
     tools = set(project.model.tools) if project else None
     for name in _case_files(root):

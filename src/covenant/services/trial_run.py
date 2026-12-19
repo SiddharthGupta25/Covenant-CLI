@@ -34,7 +34,15 @@ def case_mocks(run: CaseRun) -> dict[str, MockSpec] | None:
 
 
 async def run_case(run: CaseRun, target: str, project_dir: Path) -> Trace:
-    """Send the run's messages in order and return one trace for the whole case.
+    """`run_case_with_level` without the level, for callers that only need the trace."""
+    return (await run_case_with_level(run, target, project_dir))[0]
+
+
+async def run_case_with_level(run: CaseRun, target: str, project_dir: Path) -> tuple[Trace, int]:
+    """Send the run's messages in order; return one trace for the whole case and its level.
+
+    The level is what the adapter reached over all turns (1 answers, 2 traced,
+    3 controlled); a `RunFailure` carries it on its `level`.
 
     Raises `AdapterError` (agent cannot be loaded) or `RunFailure` (unmocked
     tool, exhausted sequence) unchanged; the caller decides how to report them.
@@ -53,9 +61,10 @@ async def run_case(run: CaseRun, target: str, project_dir: Path) -> Trace:
         except RunFailure as failure:
             if failure.trace is not None:
                 failure.trace = Trace.join([*traces, failure.trace])
+            failure.level = adapter.level
             raise
         traces.append(trace)
-    return Trace.join(traces)
+    return Trace.join(traces), adapter.level
 
 
 @dataclass(frozen=True)
@@ -69,11 +78,13 @@ class CaseResult:
 
     The trace then holds everything up to that point, ending with the failure as an error.
     """
+    level: int = 1
+    """The connection level reached (1 answers, 2 traced, 3 controlled)."""
 
 
 @dataclass(frozen=True)
 class TrialReport:
-    """What `run_cases` did. Verdicts are not part of it yet (checks come later)."""
+    """What `run_cases` did. Verdicts are worked out later from each result."""
 
     results: tuple[CaseResult, ...]
     aborted: str | None = None
@@ -97,11 +108,11 @@ async def run_cases(runs: Sequence[CaseRun], target: str, project_dir: Path) -> 
     results: list[CaseResult] = []
     for run in runs:
         try:
-            trace = await run_case(run, target, project_dir)
+            trace, level = await run_case_with_level(run, target, project_dir)
         except RunFailure as exc:
-            results.append(CaseResult(run, exc.trace or Trace(), str(exc)))
+            results.append(CaseResult(run, exc.trace or Trace(), str(exc), exc.level))
         except AdapterError as exc:
             return TrialReport(tuple(results), aborted=str(exc))
         else:
-            results.append(CaseResult(run, trace))
+            results.append(CaseResult(run, trace, level=level))
     return TrialReport(tuple(results))

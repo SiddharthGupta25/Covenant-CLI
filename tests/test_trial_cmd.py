@@ -81,7 +81,9 @@ def test_run_trial_failed_case_is_stored_and_reported_and_others_run(project: Pa
     assert failed.errors[-1].kind == "UnmockedToolError"
 
 
-def test_run_trial_agent_exception_is_agent_error_with_turn_and_exit_zero(project: Path) -> None:
+def test_run_trial_agent_exception_is_agent_error_with_turn_and_undecided_promise(
+    project: Path,
+) -> None:
     _case(project, "err", "input: boom\n" + _MOCKED)
 
     summary = run_trial(project, CaseSelector(), _NOW)
@@ -89,7 +91,7 @@ def test_run_trial_agent_exception_is_agent_error_with_turn_and_exit_zero(projec
     row = summary.cases[0]
     assert row.status == AGENT_ERROR
     assert row.detail == "turn 1: RuntimeError: boom"
-    assert summary.exit_code is ExitCode.OK
+    assert summary.exit_code is ExitCode.UNDECIDED  # no reply to judge: undecided, not kept
 
 
 def test_run_trial_case_without_mocks_is_listed_as_live(project: Path) -> None:
@@ -253,3 +255,41 @@ def test_run_trial_twice_in_the_same_second_keeps_both_runs(project: Path) -> No
     assert (first.run_id, second.run_id) == (_RUN, f"{_RUN}-2")
     assert (project / ".covenant" / "runs" / _RUN / "fine.yaml").is_file()
     assert (project / ".covenant" / "runs" / f"{_RUN}-2" / "fine.yaml").is_file()
+
+
+def test_trial_run_broken_required_promise_exits_one_with_json_on_stdout(
+    project: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _case(
+        project,
+        "leak",
+        "input: Pune\nmocks:\n  flights.search: {result: '4111111111111111'}\n",
+    )
+
+    code = app_module.run(["trial", "run", str(project), "--output", "json"])
+
+    captured = capsys.readouterr()
+    data = json.loads(captured.out)
+    assert code == int(ExitCode.PROMISE_BROKEN)
+    assert data["exit_code"] == 1
+    assert data["cases"][0]["verdicts"][0]["status"] == "broken"
+    assert data["promises"][0] == {
+        "promise": "no-card-in-reply",
+        "kind": "must_never",
+        "status": "broken",
+        "runs": 1,
+    }
+    assert "leak: no-card-in-reply: broken" in captured.err
+
+
+def test_trial_run_kept_run_exits_zero_and_table_lists_promises(
+    project: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _case(project, "fine", "input: Pune\n" + _MOCKED)
+
+    code = app_module.run(["trial", "run", str(project), "--no-color"])
+
+    out = capsys.readouterr().out
+    assert code == 0
+    assert "no-card-in-reply" in out
+    assert "kept" in out

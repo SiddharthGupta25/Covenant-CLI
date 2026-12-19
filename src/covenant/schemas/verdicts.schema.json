@@ -1,0 +1,120 @@
+{
+  "$defs": {
+    "RecordedVerdict": {
+      "additionalProperties": false,
+      "description": "A verdict plus the kind of the promise it judges.",
+      "properties": {
+        "case": {
+          "minLength": 1,
+          "title": "Case",
+          "type": "string"
+        },
+        "check": {
+          "minLength": 1,
+          "title": "Check",
+          "type": "string"
+        },
+        "inputs": {
+          "additionalProperties": true,
+          "title": "Inputs",
+          "type": "object"
+        },
+        "kind": {
+          "enum": [
+            "must",
+            "must_never",
+            "should"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        },
+        "promise": {
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "title": "Promise",
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/VerdictStatus"
+        },
+        "step": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Step"
+        }
+      },
+      "required": [
+        "promise",
+        "case",
+        "status",
+        "check",
+        "message",
+        "kind"
+      ],
+      "title": "RecordedVerdict",
+      "type": "object"
+    },
+    "VerdictStatus": {
+      "description": "The three outcomes. There is no pass-by-default.",
+      "enum": [
+        "kept",
+        "broken",
+        "undecided"
+      ],
+      "title": "VerdictStatus",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "`<case-run-id>.verdicts.yaml`: every verdict of one run and the level it reached.",
+  "properties": {
+    "case": {
+      "minLength": 1,
+      "title": "Case",
+      "type": "string"
+    },
+    "connection_level": {
+      "maximum": 3,
+      "minimum": 1,
+      "title": "Connection Level",
+      "type": "integer"
+    },
+    "run_id": {
+      "minLength": 1,
+      "title": "Run Id",
+      "type": "string"
+    },
+    "verdicts": {
+      "items": {
+        "$ref": "#/$defs/RecordedVerdict"
+      },
+      "title": "Verdicts",
+      "type": "array"
+    },
+    "version": {
+      "default": 1,
+      "title": "Version",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "run_id",
+    "case",
+    "connection_level",
+    "verdicts"
+  ],
+  "title": "VerdictsFile",
+  "type": "object"
+}

@@ -411,3 +411,111 @@ def test_draft_lint_warning_is_still_shown_with_quiet(
 
     assert code == 0
     assert "book_flight" in err
+
+
+# --- charter checks ------------------------------------------------------------------
+
+
+def _charter(check: str) -> str:
+    return (
+        "version: 1\nagent: a\npromises:\n"
+        "  - id: no-card-in-reply\n    kind: must\n    text: t\n"
+        f"    check:\n{check}"
+    )
+
+
+_SCHEMA_FILE_CHECK = "      type: json_schema\n      schema_file: schema.json\n"
+
+
+def _messages(root: Path) -> list[str]:
+    return [f.message for f in lint_project(root).findings]
+
+
+def test_lint_project_unknown_check_type_is_flagged_with_suggestion(project: Path) -> None:
+    _write(project, "charter.yaml", _charter("      type: max_stpes\n      value: 3\n"))
+
+    report = lint_project(project)
+
+    assert [f.field for f in report.findings] == ["promises[0].check.type"]
+    assert "unknown check type `max_stpes`" in report.findings[0].message
+    assert "max_steps" in report.findings[0].fix
+
+
+def test_lint_project_bad_check_parameter_is_flagged_with_position(project: Path) -> None:
+    _write(project, "charter.yaml", _charter("      type: max_steps\n      value: lots\n"))
+
+    report = lint_project(project)
+
+    assert [f.field for f in report.findings] == ["promises[0].check.value"]
+    assert report.findings[0].line == 9
+
+
+def test_lint_project_missing_check_parameter_is_flagged(project: Path) -> None:
+    _write(project, "charter.yaml", _charter("      type: max_steps\n"))
+
+    assert any("invalid parameter" in m for m in _messages(project))
+
+
+def test_lint_project_valid_check_is_clean(project: Path) -> None:
+    _write(project, "charter.yaml", _charter("      type: max_steps\n      value: 3\n"))
+
+    assert lint_project(project).clean
+
+
+@pytest.mark.parametrize(
+    ("content", "expected"),
+    [
+        (None, "not found"),
+        ("{nope", "not valid JSON"),
+        ("[1]", "must hold a JSON object"),
+        ('{"type": 5}', "not a valid JSON Schema"),
+    ],
+)
+def test_lint_project_bad_schema_file_is_flagged(
+    project: Path, content: str | None, expected: str
+) -> None:
+    if content is not None:
+        _write(project, "schema.json", content)
+    _write(
+        project,
+        "charter.yaml",
+        _charter("      type: json_schema\n      schema_file: schema.json\n"),
+    )
+
+    report = lint_project(project)
+
+    assert [f.field for f in report.findings] == ["promises[0].check.schema_file"]
+    assert expected in report.findings[0].message
+
+
+def test_lint_project_schema_file_outside_project_is_flagged(project: Path) -> None:
+    _write(
+        project, "charter.yaml", _charter("      type: json_schema\n      schema_file: ../x.json\n")
+    )
+
+    assert any("outside the project" in m for m in _messages(project))
+
+
+def test_lint_project_good_schema_file_is_clean(project: Path) -> None:
+    _write(project, "schema.json", '{"type": "object"}')
+    _write(
+        project,
+        "charter.yaml",
+        _charter("      type: json_schema\n      schema_file: schema.json\n"),
+    )
+
+    assert lint_project(project).clean
+
+
+def test_lint_project_json_schema_with_both_sources_is_flagged(project: Path) -> None:
+    _write(project, "schema.json", '{"type": "object"}')
+    _write(
+        project,
+        "charter.yaml",
+        _charter(
+            "      type: json_schema\n      schema_file: schema.json\n"
+            "      schema: {type: object}\n"
+        ),
+    )
+
+    assert any("exactly one" in m for m in _messages(project))

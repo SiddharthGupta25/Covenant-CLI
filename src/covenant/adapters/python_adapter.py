@@ -31,7 +31,8 @@ from covenant.adapters.recording import (
     recording,
     utc_now,
 )
-from covenant.core.case_schema import MockSpec
+from covenant.core.case_schema import LIVE, MockSpec
+from covenant.core.levels import derive_level
 from covenant.core.mocks import MockState
 from covenant.core.trace import MessageStep, ToolCallStep, Trace, TraceError, Usage
 
@@ -148,6 +149,7 @@ class PythonAdapter:
         """
         self._check_tools = check_tools
         self._declared: tuple[ToolInfo, ...] = ()
+        self._recorded_calls = False
         self._target = target
         self._project_dir = project_dir
         self._clock = clock
@@ -160,6 +162,21 @@ class PythonAdapter:
     def declared_tools(self) -> tuple[ToolInfo, ...]:
         """The `@tool` declarations seen when the agent last loaded (empty before a run)."""
         return self._declared
+
+    @property
+    def level(self) -> int:
+        """The connection level reached so far (VL-33): 1 answers, 2 traced, 3 controlled.
+
+        Recording counts once a `@tool` was declared when the agent loaded or a
+        call was recorded. Control also needs mocked mode with at least one tool
+        not passed through as `live` (an empty mapping controls every tool, by
+        refusing them all). Before the first run nothing is known, so 1.
+        """
+        mocks = self._mocks
+        controlled = mocks is not None and (not mocks or any(m != LIVE for m in mocks.values()))
+        return derive_level(
+            instrumented=bool(self._declared) or self._recorded_calls, controlled=controlled
+        )
 
     async def run(
         self,
@@ -221,6 +238,7 @@ class PythonAdapter:
                         kind="InvalidReturn",
                         message=f"Agent returned {type(result).__name__}, expected str.",
                     )
+            self._recorded_calls = self._recorded_calls or bool(recorder.calls)
             seconds = max(self._clock() - started, 0.0)
             finished_at = self._wall_clock()
 
