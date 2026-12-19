@@ -42,6 +42,9 @@ def evaluate_promise(
 
     check = registry.get(spec.type)
     if check is None:
+        reason = registry.unavailable_reason(spec.type)
+        if reason is not None:
+            return no_decision(f"Check '{spec.type}' could not be loaded: {reason}")
         return no_decision(f"Unknown check type '{spec.type}'.")
     if level < check.min_level:
         return no_decision(

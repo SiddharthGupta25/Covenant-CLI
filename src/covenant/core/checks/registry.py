@@ -12,6 +12,7 @@ class CheckRegistry:
 
     def __init__(self) -> None:
         self._checks: dict[str, Check[Any]] = {}
+        self._unavailable: dict[str, str] = {}
 
     def register(self, check: Check[Any]) -> None:
         """Add a check. A name already in use raises `ValueError`."""
@@ -26,3 +27,11 @@ class CheckRegistry:
     def names(self) -> list[str]:
         """All registered names, sorted."""
         return sorted(self._checks)
+
+    def mark_unavailable(self, name: str, reason: str) -> None:
+        """Record that a check called `name` exists but could not be loaded, and why."""
+        self._unavailable[name] = reason
+
+    def unavailable_reason(self, name: str) -> str | None:
+        """Why `name` could not be loaded, or None if it was never marked unavailable."""
+        return self._unavailable.get(name)

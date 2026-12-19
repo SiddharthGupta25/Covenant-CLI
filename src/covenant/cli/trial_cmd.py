@@ -15,6 +15,7 @@ from covenant.cli.output import OutputFormat, Printer
 from covenant.cli.theme import BROKEN, KEPT, UNDECIDED
 from covenant.core.exit_codes import ExitCode, UsageError, VerdictExit
 from covenant.core.verdict import VerdictStatus
+from covenant.services.check_plugins import load_registry
 from covenant.services.trial import AGENT_ERROR, FAILED, TrialPlan, execute_trial, plan_trial
 from covenant.services.trial_select import CaseSelector
 
@@ -94,7 +95,10 @@ def run_command(
     if plan.live_cases:
         _confirm_real_tools(plan, yes, printer)
 
-    summary = execute_trial(plan, datetime.now(UTC))
+    loaded = load_registry()
+    for failure in loaded.failures:
+        printer.warning(str(failure))
+    summary = execute_trial(plan, datetime.now(UTC), loaded.registry)
 
     if printer.settings.output is OutputFormat.TABLE:
         printer.records(summary.to_records(), _STYLES)

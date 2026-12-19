@@ -22,6 +22,7 @@ from covenant.core.validation import validate_model
 from covenant.core.verdict import Verdict, VerdictStatus
 from covenant.core.verdicts_file import VerdictsFile
 from covenant.core.yaml_loader import load_yaml_file
+from covenant.services.check_plugins import load_registry
 from covenant.services.lint import CHARTER_FILE, SUPPORTED_VERSIONS
 from covenant.services.trial_expand import CaseRun, expand_case
 from covenant.services.trial_run import CaseResult, TrialReport, case_mocks, run_cases
@@ -285,4 +286,4 @@ def execute_trial(
 
 def run_trial(root: Path, selector: CaseSelector, now: datetime) -> TrialSummary:
     """Plan and execute in one step, with no confirmation (callers that ask do it between)."""
-    return execute_trial(plan_trial(root, selector), now)
+    return execute_trial(plan_trial(root, selector), now, load_registry().registry)
