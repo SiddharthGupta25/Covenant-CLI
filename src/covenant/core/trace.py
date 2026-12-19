@@ -26,10 +26,15 @@ class TraceModel(CovenantModel):
 
 
 class TraceError(TraceModel):
-    """A failure recorded during a run, e.g. a tool raising or a timeout."""
+    """A failure recorded during a run, e.g. a tool raising or a timeout.
+
+    `turn` (counted from 1) says which user message of a multi-turn
+    conversation it happened on; None when the source does not know.
+    """
 
     kind: str = Field(min_length=1)
     message: str
+    turn: int | None = Field(default=None, gt=0)
 
 
 class Usage(TraceModel):
@@ -98,8 +103,9 @@ class Trace(TraceModel):
     def join(cls, parts: Sequence[Trace]) -> Trace:
         """One trace for a conversation: the turns' steps in order, renumbered from 1.
 
-        Errors are concatenated, token counts and seconds summed, and
-        `started_at` is the first turn's. No parts gives an empty trace.
+        Errors are concatenated and each gets the number of the part it came
+        from as its `turn` (unless it already has one); token counts and
+        seconds are summed, and `started_at` is the first turn's. No parts gives an empty trace.
         """
         steps = [
             step.model_copy(update={"step": number})
@@ -113,7 +119,11 @@ class Trace(TraceModel):
         return cls(
             started_at=parts[0].started_at if parts else None,
             steps=steps,
-            errors=[e for part in parts for e in part.errors],
+            errors=[
+                e if e.turn is not None else e.model_copy(update={"turn": turn})
+                for turn, part in enumerate(parts, start=1)
+                for e in part.errors
+            ],
             usage=usage,
         )
 

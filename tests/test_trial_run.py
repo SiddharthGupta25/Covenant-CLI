@@ -101,7 +101,7 @@ def test_run_case_agent_error_is_recorded_and_later_turns_still_run(tmp_path: Pa
 
     trace = _run(run, tmp_path)
 
-    assert [(e.kind, e.message) for e in trace.errors] == [("RuntimeError", "boom")]
+    assert [(e.kind, e.message, e.turn) for e in trace.errors] == [("RuntimeError", "boom", 1)]
     assert _replies(trace) == ["turn 1: ok"]
     assert [s.content for s in trace.steps if isinstance(s, MessageStep)][:2] == ["boom", "later"]
 

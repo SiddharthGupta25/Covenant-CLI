@@ -217,7 +217,7 @@ def test_join_renumbers_steps_and_sums_usage() -> None:
     joined = Trace.join([a, b])
 
     assert [s.step for s in joined.steps] == [1, 2]
-    assert [e.kind for e in joined.errors] == ["E"]
+    assert [(e.kind, e.turn) for e in joined.errors] == [("E", 1)]
     assert (joined.usage.input_tokens, joined.usage.output_tokens) == (4, 6)
     assert joined.usage.seconds == pytest.approx(1.5)
 
@@ -226,3 +226,26 @@ def test_join_of_nothing_is_an_empty_trace() -> None:
     from covenant.core.trace import Trace
 
     assert Trace.join([]) == Trace()
+
+
+def test_join_labels_each_error_with_its_turn_and_keeps_an_existing_turn() -> None:
+    from covenant.core.trace import Trace, TraceError
+
+    parts = [
+        Trace(),
+        Trace(errors=[TraceError(kind="A", message="x")]),
+        Trace(errors=[TraceError(kind="B", message="y", turn=9)]),
+    ]
+
+    joined = Trace.join(parts)
+
+    assert [(e.kind, e.turn) for e in joined.errors] == [("A", 2), ("B", 9)]
+
+
+def test_trace_error_turn_must_be_positive() -> None:
+    from pydantic import ValidationError
+
+    from covenant.core.trace import TraceError
+
+    with pytest.raises(ValidationError):
+        TraceError(kind="A", message="x", turn=0)
