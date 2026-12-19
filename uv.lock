@@ -99,7 +99,7 @@ wheels = [
 
 [[package]]
 name = "covenant-cli"
-version = "0.1.0+qa"
+version = "0.1.0+qa2"
 source = { editable = "." }
 dependencies = [
     { name = "pydantic" },
