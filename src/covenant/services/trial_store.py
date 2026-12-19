@@ -18,6 +18,7 @@ from ruamel.yaml import YAML
 
 from covenant.core.trace import Trace
 from covenant.core.validation import validate_model
+from covenant.core.verdicts_file import VERDICTS_VERSION, VerdictsFile
 from covenant.core.yaml_loader import load_yaml_file
 from covenant.services.init_templates import STATE_DIR
 
@@ -63,10 +64,8 @@ def run_dir(project_dir: Path, run_id: str) -> Path:
     return project_dir / STATE_DIR / RUNS_DIR / run_id
 
 
-def save_trace(project_dir: Path, run_id: str, case_run_id: str, trace: Trace) -> Path:
-    """Write `trace` and return its path. Creates folders; overwrites an existing file."""
-    path = run_dir(project_dir, run_id) / f"{case_run_id}.yaml"
-    data: dict[str, Any] = {"version": TRACE_VERSION, **trace.model_dump(mode="json")}
+def _write_yaml(path: Path, data: dict[str, Any]) -> None:
+    """Write `data` as block-style YAML with LF endings, creating the folder."""
     yaml = YAML(typ="safe")
     yaml.default_flow_style = False
     yaml.sort_base_mapping_type_on_output = False  # type: ignore[assignment]
@@ -74,7 +73,28 @@ def save_trace(project_dir: Path, run_id: str, case_run_id: str, trace: Trace) -
     yaml.dump(data, buffer)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(buffer.getvalue(), encoding="utf-8", newline="\n")
+
+
+def save_trace(project_dir: Path, run_id: str, case_run_id: str, trace: Trace) -> Path:
+    """Write `trace` and return its path. Creates folders; overwrites an existing file."""
+    path = run_dir(project_dir, run_id) / f"{case_run_id}.yaml"
+    _write_yaml(path, {"version": TRACE_VERSION, **trace.model_dump(mode="json")})
     return path
+
+
+def save_verdicts(project_dir: Path, verdicts: VerdictsFile) -> Path:
+    """Write the verdicts next to the run's trace as `<case-run-id>.verdicts.yaml`.
+
+    Case ids are `[a-z0-9-]`, so a trace file `<id>.yaml` never collides with it.
+    """
+    path = run_dir(project_dir, verdicts.run_id) / f"{verdicts.case}.verdicts.yaml"
+    _write_yaml(path, verdicts.model_dump(mode="json"))
+    return path
+
+
+def load_verdicts(path: Path) -> VerdictsFile:
+    """Read stored verdicts. Raises `ConfigError` (exit 3) if missing, unreadable or invalid."""
+    return validate_model(load_yaml_file(path), VerdictsFile, {VERDICTS_VERSION})
 
 
 def load_trace(path: Path) -> Trace:
