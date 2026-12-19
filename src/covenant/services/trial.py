@@ -22,6 +22,7 @@ from covenant.core.validation import validate_model
 from covenant.core.verdict import Verdict, VerdictStatus
 from covenant.core.verdicts_file import VerdictsFile
 from covenant.core.yaml_loader import load_yaml_file
+from covenant.services.check_files import resolve_schema_files
 from covenant.services.check_plugins import load_registry
 from covenant.services.lint import CHARTER_FILE, SUPPORTED_VERSIONS
 from covenant.services.trial_expand import CaseRun, expand_case
@@ -196,8 +197,9 @@ def plan_trial(root: Path, selector: CaseSelector) -> TrialPlan:
     charter_path = root / CHARTER_FILE
     if not charter_path.is_file():
         raise UsageError(f"No {CHARTER_FILE} in {root}. Run `vow init` first.")
-    charter = validate_model(
-        load_yaml_file(charter_path, CHARTER_FILE), Charter, SUPPORTED_VERSIONS
+    charter = resolve_schema_files(
+        validate_model(load_yaml_file(charter_path, CHARTER_FILE), Charter, SUPPORTED_VERSIONS),
+        root,
     )
     runs = tuple(_expand_selected(root, selector))
     _require_known_promises(runs, charter)

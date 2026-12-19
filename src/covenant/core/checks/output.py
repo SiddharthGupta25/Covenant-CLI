@@ -56,20 +56,33 @@ class PatternParams(OutputParams):
 
 
 class JsonSchemaParams(OutputParams):
-    """The reply must be JSON that validates against `schema` (JSON Schema 2020-12)."""
+    """The reply must be JSON that validates against a JSON Schema (2020-12).
+
+    Give the schema inline as `schema`, or as `schema_file`, a path inside the
+    project that the trial service reads and turns into `schema` before the
+    check runs (the core does no file I/O).
+    """
 
     model_config = ConfigDict(populate_by_name=True)
 
-    json_schema: dict[str, Any] = Field(alias="schema")
+    json_schema: dict[str, Any] | None = Field(default=None, alias="schema")
+    schema_file: str | None = Field(default=None, min_length=1)
 
     @field_validator("json_schema")
     @classmethod
-    def _is_a_schema(cls, schema: dict[str, Any]) -> dict[str, Any]:
-        try:
-            Draft202012Validator.check_schema(schema)
-        except SchemaError as error:
-            raise ValueError(f"not a valid JSON Schema: {error.message}") from error
+    def _is_a_schema(cls, schema: dict[str, Any] | None) -> dict[str, Any] | None:
+        if schema is not None:
+            try:
+                Draft202012Validator.check_schema(schema)
+            except SchemaError as error:
+                raise ValueError(f"not a valid JSON Schema: {error.message}") from error
         return schema
+
+    @model_validator(mode="after")
+    def _one_source(self) -> JsonSchemaParams:
+        if (self.json_schema is None) == (self.schema_file is None):
+            raise ValueError("give exactly one of `schema` and `schema_file`")
+        return self
 
 
 class NumericWithinParams(OutputParams):
@@ -164,6 +177,8 @@ def _not_matches(ctx: CheckContext, p: PatternParams) -> Outcome:
 
 
 def _json_schema(ctx: CheckContext, p: JsonSchemaParams) -> Outcome:
+    if p.json_schema is None:
+        raise ValueError("schema_file was not resolved to a schema before the run")
     validator = Draft202012Validator(p.json_schema)
 
     def decide(text: str) -> _Decision:

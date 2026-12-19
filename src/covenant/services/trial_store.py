@@ -27,7 +27,7 @@ RUNS_DIR = "runs"
 _RUN_ID_FORMAT = "%Y%m%dT%H%M%SZ"
 
 
-class _TraceFile(Trace):
+class TraceFile(Trace):
     """A stored trace: the trace fields plus the mandatory `version`."""
 
     version: int
@@ -99,5 +99,5 @@ def load_verdicts(path: Path) -> VerdictsFile:
 
 def load_trace(path: Path) -> Trace:
     """Read a stored trace. Raises `ConfigError` (exit 3) if missing, unreadable or invalid."""
-    stored = validate_model(load_yaml_file(path), _TraceFile, {TRACE_VERSION})
+    stored = validate_model(load_yaml_file(path), TraceFile, {TRACE_VERSION})
     return Trace.model_validate(stored.model_dump(exclude={"version"}))

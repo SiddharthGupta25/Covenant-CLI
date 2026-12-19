@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -103,3 +104,21 @@ def test_evaluate_promise_working_plugin_decides() -> None:
     verdict = evaluate_promise(promise, case="c", trace=trace, level=1, registry=loaded.registry)
 
     assert verdict.status is VerdictStatus.KEPT
+
+
+def test_lint_project_failed_plugin_type_is_flagged_with_reason(tmp_path: Path) -> None:
+    from covenant.services.init_writer import init_project
+    from covenant.services.lint import lint_project
+
+    init_project(tmp_path)
+    (tmp_path / "charter.yaml").write_text(
+        "version: 1\nagent: a\npromises:\n  - id: p\n    kind: must\n    text: t\n"
+        "    check:\n      type: acme.foo\n",
+        encoding="utf-8",
+    )
+    registry = load_registry([_Entry("acme.foo", error=ImportError("no module"))]).registry
+
+    report = lint_project(tmp_path, registry=registry)
+
+    assert "could not be loaded" in report.findings[0].message
+    assert "no module" in report.findings[0].message

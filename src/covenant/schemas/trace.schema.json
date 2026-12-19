@@ -1,0 +1,263 @@
+{
+  "$defs": {
+    "MessageStep": {
+      "additionalProperties": false,
+      "description": "A message from the user or the agent.",
+      "properties": {
+        "at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "At"
+        },
+        "content": {
+          "title": "Content",
+          "type": "string"
+        },
+        "role": {
+          "enum": [
+            "user",
+            "assistant"
+          ],
+          "title": "Role",
+          "type": "string"
+        },
+        "seconds": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Seconds"
+        },
+        "step": {
+          "exclusiveMinimum": 0,
+          "title": "Step",
+          "type": "integer"
+        },
+        "type": {
+          "const": "message",
+          "default": "message",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "step",
+        "role",
+        "content"
+      ],
+      "title": "MessageStep",
+      "type": "object"
+    },
+    "ToolCallStep": {
+      "additionalProperties": false,
+      "description": "One tool call. It ends with a result or an error, never both.",
+      "properties": {
+        "args": {
+          "additionalProperties": true,
+          "title": "Args",
+          "type": "object"
+        },
+        "at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "At"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TraceError"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "mocked": {
+          "default": false,
+          "title": "Mocked",
+          "type": "boolean"
+        },
+        "result": {
+          "default": null,
+          "title": "Result"
+        },
+        "seconds": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Seconds"
+        },
+        "step": {
+          "exclusiveMinimum": 0,
+          "title": "Step",
+          "type": "integer"
+        },
+        "tool": {
+          "minLength": 1,
+          "title": "Tool",
+          "type": "string"
+        },
+        "type": {
+          "const": "tool_call",
+          "default": "tool_call",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "step",
+        "tool"
+      ],
+      "title": "ToolCallStep",
+      "type": "object"
+    },
+    "TraceError": {
+      "additionalProperties": false,
+      "description": "A failure recorded during a run, e.g. a tool raising or a timeout.\n\n`turn` (counted from 1) says which user message of a multi-turn\nconversation it happened on; None when the source does not know.",
+      "properties": {
+        "kind": {
+          "minLength": 1,
+          "title": "Kind",
+          "type": "string"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        },
+        "turn": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Turn"
+        }
+      },
+      "required": [
+        "kind",
+        "message"
+      ],
+      "title": "TraceError",
+      "type": "object"
+    },
+    "Usage": {
+      "additionalProperties": false,
+      "description": "Token counts and wall-clock time for a run. All values are >= 0.",
+      "properties": {
+        "input_tokens": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Input Tokens",
+          "type": "integer"
+        },
+        "output_tokens": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Output Tokens",
+          "type": "integer"
+        },
+        "seconds": {
+          "default": 0.0,
+          "minimum": 0,
+          "title": "Seconds",
+          "type": "number"
+        }
+      },
+      "title": "Usage",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "A stored trace: the trace fields plus the mandatory `version`.",
+  "properties": {
+    "errors": {
+      "items": {
+        "$ref": "#/$defs/TraceError"
+      },
+      "title": "Errors",
+      "type": "array"
+    },
+    "started_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Started At"
+    },
+    "steps": {
+      "items": {
+        "discriminator": {
+          "mapping": {
+            "message": "#/$defs/MessageStep",
+            "tool_call": "#/$defs/ToolCallStep"
+          },
+          "propertyName": "type"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/$defs/MessageStep"
+          },
+          {
+            "$ref": "#/$defs/ToolCallStep"
+          }
+        ]
+      },
+      "title": "Steps",
+      "type": "array"
+    },
+    "usage": {
+      "$ref": "#/$defs/Usage"
+    },
+    "version": {
+      "title": "Version",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "version"
+  ],
+  "title": "TraceFile",
+  "type": "object"
+}

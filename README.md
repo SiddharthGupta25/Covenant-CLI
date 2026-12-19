@@ -219,6 +219,12 @@ Each promise in `charter.yaml` has a `check: {type: ..., <parameters>}`. A verdi
 
 Built-in checks: `equals`, `contains`, `matches`, `not_matches`, `json_schema`, `numeric_within` (on `target: reply`, the last agent message); `tool_called`, `tool_not_called`, `max_calls`, `called_before`, `argument_equals`, `argument_max`, `argument_min`, `loop` (need level 2); `max_steps` (level 2); `max_cost` (any level; zero recorded tokens is undecided).
 
+`json_schema` takes the schema inline (`schema:`) or as a file inside the project (`schema_file: schemas/reply.json`); give exactly one.
+
+Third-party checks load from the `covenant.checks` entry-point group. The entry point's name is the check's name and must be namespaced (`acme.foo`), because built-in names are reserved; its target is a `Check` (or a function returning one). A plugin that fails to load is reported on stderr and its promises come out `undecided`.
+
+`vow draft lint` also flags an unknown check type, invalid check parameters and an unusable `schema_file`, with the line of the mistake.
+
 A promise judged over several runs is `broken` if any run broke it, else `undecided` if any run was undecided, else `kept`. In a run of all cases, a promise no case tests is `undecided`; with `--case`, `--tag` and the like it is shown as `not tested`. A run that could not finish keeps any `broken` verdict, but nothing in it is `kept`.
 
 Exit codes follow the required promises (`must`, `must_never`); `should` promises are reported but never change the code:
