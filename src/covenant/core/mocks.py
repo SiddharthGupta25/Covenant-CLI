@@ -33,6 +33,8 @@ class RunFailure(EnvironmentFailure):
     """
 
     trace: Trace | None = None
+    level: int = 1
+    """The connection level the run reached before it failed (set with `trace`)."""
 
 
 class UnmockedToolError(RunFailure):

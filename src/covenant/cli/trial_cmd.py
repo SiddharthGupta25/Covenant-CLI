@@ -12,8 +12,9 @@ import typer
 from covenant.cli.help import VowCommand
 from covenant.cli.options import NoColorOpt, OutputOpt, QuietOpt, VerboseOpt, apply_shared
 from covenant.cli.output import OutputFormat, Printer
-from covenant.cli.theme import BROKEN, UNDECIDED
+from covenant.cli.theme import BROKEN, KEPT, UNDECIDED
 from covenant.core.exit_codes import ExitCode, UsageError, VerdictExit
+from covenant.core.verdict import VerdictStatus
 from covenant.services.trial import AGENT_ERROR, FAILED, TrialPlan, execute_trial, plan_trial
 from covenant.services.trial_select import CaseSelector
 
@@ -40,7 +41,18 @@ YesOpt = Annotated[
     ),
 ]
 
-_STYLES = {FAILED: BROKEN, AGENT_ERROR: UNDECIDED}
+_STYLES = {
+    FAILED: BROKEN,
+    AGENT_ERROR: UNDECIDED,
+    "kept": KEPT,
+    "broken": BROKEN,
+    "undecided": UNDECIDED,
+}
+_EXIT_MESSAGES = {
+    ExitCode.PROMISE_BROKEN: "a required promise is broken",
+    ExitCode.UNDECIDED: "a required promise is undecided",
+    ExitCode.ENVIRONMENT_FAILURE: "one or more runs could not finish",
+}
 
 
 def run_command(
@@ -56,14 +68,16 @@ def run_command(
     verbose: VerboseOpt = False,
     no_color: NoColorOpt = False,
 ) -> None:
-    """Run cases against the agent and store one trace per run.
+    """Run cases against the agent, check the charter's promises and store the results.
 
     Selectors combine: different kinds must all match, values of one kind are
-    alternatives. Traces go to .covenant/runs/<run-id>/. No checks or verdicts
-    yet. A case with no `mocks:` key runs its real tools, so you are asked to
+    alternatives. Each run's trace and verdicts go to .covenant/runs/<run-id>/.
+    A case with no `mocks:` key runs its real tools, so you are asked to
     confirm first (--yes skips the question; without a terminal it is required).
-    Exit 0 means every run completed, 4 means a run could not finish
-    (unmocked tool, exhausted mock sequence, agent cannot be loaded).
+    Exit 0: every required promise kept. 1: a required promise broken. 2: one
+    undecided (too little evidence, or a promise no case tested in a full run).
+    4: a run could not finish (unmocked tool, exhausted mock sequence, agent
+    cannot be loaded). Only must and must_never promises set the code.
     """
     printer = apply_shared(ctx, output, quiet, verbose, no_color)
     if not path.is_dir():
@@ -84,6 +98,7 @@ def run_command(
 
     if printer.settings.output is OutputFormat.TABLE:
         printer.records(summary.to_records(), _STYLES)
+        printer.records(summary.promise_records(), _STYLES)
     else:
         printer.result(summary.to_data())
     for row in summary.cases:
@@ -91,10 +106,18 @@ def run_command(
             printer.error(f"{row.run_id}: {row.detail}")
         elif row.status == AGENT_ERROR:
             printer.warning(f"{row.run_id}: the agent raised ({row.detail})")
+        for verdict in row.verdicts:
+            if verdict.status is VerdictStatus.BROKEN:
+                printer.error(f"{row.run_id}: {verdict.promise}: broken: {verdict.message}")
+    for name in summary.level_warnings:
+        printer.warning(
+            f"{name}: no tool calls were recorded but vow.yaml declares tools; "
+            "decorate them with @tool so tool checks can run."
+        )
     if summary.aborted is not None:
         printer.error(f"agent could not be loaded: {summary.aborted}")
     if summary.exit_code is not ExitCode.OK:
-        raise VerdictExit(summary.exit_code, "one or more runs could not finish")
+        raise VerdictExit(summary.exit_code, _EXIT_MESSAGES[summary.exit_code])
     printer.info(f"traces in {summary.directory}")
 
 
