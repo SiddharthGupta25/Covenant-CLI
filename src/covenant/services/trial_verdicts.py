@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from covenant.core.charter_schema import Promise, PromiseKind
 from covenant.core.checks import CheckRegistry, evaluate_promise
 from covenant.core.exit_codes import ExitCode
+from covenant.core.gate_eval import GateResult
 from covenant.core.trace import Trace
 from covenant.core.verdict import Verdict, VerdictStatus, undecided
 
@@ -96,17 +97,31 @@ def summarise_promises(
     return result
 
 
-def trial_exit_code(statuses: Iterable[PromiseStatus], *, infrastructure_failed: bool) -> ExitCode:
-    """4 if a run could not finish, else 1 if a required promise is broken, 2 if one is undecided.
+def trial_exit_code(
+    statuses: Iterable[PromiseStatus],
+    *,
+    infrastructure_failed: bool,
+    gate: GateResult | None = None,
+    incomplete: bool = False,
+) -> ExitCode:
+    """4 if a run could not finish, else 1 if something is broken, 2 if something is undecided.
 
-    Only `must` and `must_never` promises count; `should` promises are reported
-    but never change the exit code.
+    Broken means a required promise is broken or a `hold` gate rule failed;
+    undecided means a required promise or a `hold` rule is undecided, or the run
+    was interrupted (`incomplete`: cases that never ran prove nothing, so it is
+    never 0). Only `must` and `must_never` promises count; `should` promises and
+    `warn` rules are reported but never change the exit code. Without a `gate`
+    only the promises count.
     """
     if infrastructure_failed:
         return ExitCode.ENVIRONMENT_FAILURE
     required = [s.status for s in statuses if s.kind in REQUIRED_KINDS]
-    if VerdictStatus.BROKEN in required:
+    if VerdictStatus.BROKEN in required or (gate is not None and gate.hold_failed):
         return ExitCode.PROMISE_BROKEN
-    if VerdictStatus.UNDECIDED in required:
+    if (
+        VerdictStatus.UNDECIDED in required
+        or incomplete
+        or (gate is not None and gate.hold_undecided)
+    ):
         return ExitCode.UNDECIDED
     return ExitCode.OK
