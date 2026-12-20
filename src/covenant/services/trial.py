@@ -9,7 +9,7 @@ promise's combined status. No gate yet: the exit code follows the required promi
 from __future__ import annotations
 
 import asyncio
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import Literal
@@ -22,6 +22,7 @@ from covenant.core.gate_eval import GateResult, PromiseOutcome, evaluate_gate
 from covenant.core.gate_schema import Gate
 from covenant.core.project_schema import ProjectConfig
 from covenant.core.run_manifest import RunManifest
+from covenant.core.trace import Usage
 from covenant.core.validation import validate_model
 from covenant.core.verdict import Verdict, VerdictStatus
 from covenant.core.verdicts_file import VerdictsFile
@@ -67,6 +68,8 @@ class CaseSummary:
     level: int
     """The connection level the run reached (1 answers, 2 traced, 3 controlled)."""
     verdicts: tuple[Verdict, ...]
+    usage: Usage = field(default_factory=Usage)
+    """Tokens and seconds the run used (all turns, zero if the agent reported none)."""
 
     def count(self, status: VerdictStatus) -> int:
         """How many of this run's verdicts have `status`."""
@@ -176,7 +179,7 @@ def _summarise(result: CaseResult, run_id: str, verdicts: tuple[Verdict, ...]) -
     name = result.run.run_id
     folder = run_dir(Path(), run_id)
     files = ((folder / f"{name}.yaml").as_posix(), (folder / f"{name}.verdicts.yaml").as_posix())
-    shared = (*files, result.level, verdicts)
+    shared = (*files, result.level, verdicts, result.trace.usage)
     if result.failure is not None:
         return CaseSummary(name, FAILED, result.failure, *shared)
     errors = result.trace.errors
