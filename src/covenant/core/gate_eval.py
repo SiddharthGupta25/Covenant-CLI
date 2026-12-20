@@ -14,7 +14,7 @@ end misses the limit, `kept` when even the unfavourable end meets it, and
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
@@ -123,6 +123,29 @@ _MEASURERS: dict[str, _Measurer] = {
     "should_kept_rate": _kept_rate("should"),
     "undecided_rate": _undecided_rate,
 }
+
+
+# The promise kind each measured rule needs at least one of in the charter.
+_NEEDS: dict[str, PromiseKind] = {
+    "never_broken": "must_never",
+    "must_kept_rate": "must",
+    "should_kept_rate": "should",
+}
+
+
+def nothing_to_measure(parameter: str, kinds: Collection[PromiseKind]) -> str | None:
+    """Why a gate rule can never be anything but `undecided` for a charter, or None.
+
+    `kinds` are the kinds of the charter's promises. A parameter that is not
+    measured yet, or whose promise kind the charter lacks, has nothing to
+    measure; the reason is a short clause for a lint message.
+    """
+    if parameter not in _MEASURERS:
+        return "it cannot be measured yet"
+    needed = _NEEDS.get(parameter)
+    if needed is not None and needed not in kinds:
+        return f"the charter has no `{needed}` promise to measure"
+    return None
 
 
 def _decide(kind: LimitKind, limit: float, measure: _Measure) -> VerdictStatus:

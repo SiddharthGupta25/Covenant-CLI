@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from covenant.core.charter_schema import PromiseKind
-from covenant.core.gate_eval import PromiseOutcome, evaluate_gate
+from covenant.core.gate_eval import PromiseOutcome, evaluate_gate, nothing_to_measure
 from covenant.core.gate_schema import Gate
 from covenant.core.validation import validate_model
 from covenant.core.verdict import Verdict, VerdictStatus
@@ -147,3 +147,21 @@ def test_evaluate_gate_hold_failure_sets_flag() -> None:
     assert result.hold_failed
     assert result.rules[0].value == 1
     assert result.rules[0].limit == 0
+
+
+@pytest.mark.parametrize(
+    ("parameter", "kinds", "expected"),
+    [
+        ("never_broken", {"must_never"}, None),
+        ("never_broken", {"must", "should"}, "the charter has no `must_never` promise to measure"),
+        ("must_kept_rate", {"must"}, None),
+        ("must_kept_rate", set(), "the charter has no `must` promise to measure"),
+        ("should_kept_rate", {"must"}, "the charter has no `should` promise to measure"),
+        ("undecided_rate", set(), None),
+        ("argument_accuracy", {"must", "must_never", "should"}, "it cannot be measured yet"),
+    ],
+)
+def test_nothing_to_measure_names_the_missing_kind_or_the_unmeasured_parameter(
+    parameter: str, kinds: set[PromiseKind], expected: str | None
+) -> None:
+    assert nothing_to_measure(parameter, kinds) == expected
