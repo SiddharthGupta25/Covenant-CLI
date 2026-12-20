@@ -8,7 +8,7 @@ import os
 from dataclasses import dataclass
 from enum import StrEnum
 from itertools import chain
-from typing import Any
+from typing import Any, Literal
 
 from rich.console import Console
 from rich.table import Table
@@ -100,8 +100,11 @@ class Printer:
         self.settings = settings
         self._sleep = sleep
         no_color = settings.color_disabled
-        self._out = Console(no_color=no_color, highlight=False)
-        self._err = Console(stderr=True, no_color=no_color, highlight=False)
+        # `no_color` alone only drops colours; bold and other styles would still be written
+        # as escape codes. No colour system means plain text, as `NO_COLOR` users expect.
+        system: Literal["auto"] | None = None if no_color else "auto"
+        self._out = Console(no_color=no_color, color_system=system, highlight=False)
+        self._err = Console(stderr=True, no_color=no_color, color_system=system, highlight=False)
 
     def _structured(self, data: Any) -> bool:
         """Emit `data` as JSON or YAML when selected. Returns False for table output."""
@@ -151,6 +154,10 @@ class Printer:
             self._animate_records(rows, styles)
         else:
             self._out.print(_records_grid(rows, styles, resolved=len(rows), tick=0, glyphs=glyphs))
+
+    def heading(self, title: str) -> None:
+        """A section title on stdout, for table output only (callers skip it for JSON/YAML)."""
+        self._out.print(Text(f"\n{title}", style="bold"))
 
     def findings(self, rows: list[dict[str, str | int | None]]) -> None:
         """Emit located problems: JSON/YAML as a list (`[]` when clean), table as text blocks.

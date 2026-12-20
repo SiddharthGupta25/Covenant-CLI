@@ -519,3 +519,81 @@ def test_lint_project_json_schema_with_both_sources_is_flagged(project: Path) ->
     )
 
     assert any("exactly one" in m for m in _messages(project))
+
+
+def _gate(project: Path, *rules: str) -> None:
+    _write(
+        project,
+        "gate.yaml",
+        "version: 1\nparameters:\n" + "".join(f"  {rule}\n" for rule in rules),
+    )
+
+
+def test_lint_project_starter_gate_has_no_warnings(project: Path) -> None:
+    assert lint_project(project).warnings == ()
+
+
+@pytest.mark.parametrize(
+    ("rule", "needed"),
+    [
+        ("must_kept_rate: {min: 1.0}", "must"),
+        ("should_kept_rate: {min: 0.9, on_fail: warn}", "should"),
+    ],
+)
+def test_lint_project_gate_rule_without_its_promise_kind_is_a_located_warning(
+    project: Path, rule: str, needed: str
+) -> None:
+    _gate(project, "never_broken: {max: 0}", rule)
+
+    report = lint_project(project)
+
+    assert report.clean
+    (warning,) = report.warnings
+    assert (warning.file, warning.field, warning.line) == (
+        "gate.yaml",
+        f"parameters.{rule.split(':')[0]}",
+        4,
+    )
+    assert f"no `{needed}` promise" in warning.message
+    assert "exit 2" in warning.fix
+
+
+def test_lint_project_gate_never_broken_without_must_never_warns(project: Path) -> None:
+    charter = (project / "charter.yaml").read_text(encoding="utf-8")
+    _write(project, "charter.yaml", charter.replace("kind: must_never", "kind: must"))
+    _gate(project, "never_broken: {max: 0}")
+
+    (warning,) = lint_project(project).warnings
+
+    assert "no `must_never` promise" in warning.message
+
+
+def test_lint_project_gate_rule_not_measured_yet_warns(project: Path) -> None:
+    _gate(project, "never_broken: {max: 0}", "argument_accuracy: {min: 0.95}")
+
+    (warning,) = lint_project(project).warnings
+
+    assert "`argument_accuracy` is always undecided: it cannot be measured yet" in warning.message
+
+
+def test_lint_project_gate_warning_is_skipped_when_the_charter_is_invalid(project: Path) -> None:
+    _write(project, "charter.yaml", "version: 1\n")
+    _gate(project, "must_kept_rate: {min: 1.0}")
+
+    report = lint_project(project)
+
+    assert report.findings  # the charter error is reported, not a second guess about the gate
+    assert report.warnings == ()
+
+
+def test_draft_lint_gate_warning_goes_to_stderr_and_exit_stays_zero(
+    project: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _gate(project, "never_broken: {max: 0}", "must_kept_rate: {min: 1.0}")
+
+    code = app_module.run(["draft", "lint", str(project)])
+
+    captured = capsys.readouterr()
+    assert code == 0
+    assert "must_kept_rate" in captured.err
+    assert "must_kept_rate" not in captured.out

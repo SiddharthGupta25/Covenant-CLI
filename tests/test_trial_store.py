@@ -8,12 +8,15 @@ from pathlib import Path
 import pytest
 
 from covenant.core.located_error import ConfigError
+from covenant.core.run_manifest import RunManifest
 from covenant.core.trace import MessageStep, ToolCallStep, Trace, TraceError, Usage
 from covenant.services.trial_store import (
     allocate_run_id,
+    load_manifest,
     load_trace,
     new_run_id,
     run_dir,
+    save_manifest,
     save_trace,
 )
 
@@ -100,3 +103,46 @@ def test_allocate_run_id_same_second_gets_a_new_folder_each_time(tmp_path: Path)
 
     assert ids == ["20261219T101500Z", "20261219T101500Z-2", "20261219T101500Z-3"]
     assert all(run_dir(tmp_path, i).is_dir() for i in ids)
+
+
+def test_save_manifest_roundtrip_writes_version_first_with_lf(tmp_path: Path) -> None:
+    manifest = RunManifest(
+        run_id="20261220T100000Z", status="incomplete", runs_planned=3, runs_done=1
+    )
+
+    path = save_manifest(tmp_path, manifest)
+
+    assert path == run_dir(tmp_path, "20261220T100000Z") / "run.yaml"
+    raw = path.read_bytes()
+    assert raw.startswith(b"version: 1\n") and b"\r" not in raw
+    assert load_manifest(path) == manifest
+    assert load_manifest(path).incomplete
+
+
+def test_save_manifest_overwrites_the_earlier_status(tmp_path: Path) -> None:
+    save_manifest(
+        tmp_path, RunManifest(run_id="r1", status="incomplete", runs_planned=1, runs_done=0)
+    )
+
+    path = save_manifest(
+        tmp_path, RunManifest(run_id="r1", status="complete", runs_planned=1, runs_done=1)
+    )
+
+    assert not load_manifest(path).incomplete
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "version: 1\nrun_id: r1\nstatus: done\nruns_planned: 1\nruns_done: 1\n",
+        "version: 1\nrun_id: r1\nstatus: complete\nruns_planned: 1\nruns_done: 2\n",
+        "version: 1\nrun_id: r1\nstatus: complete\nruns_planned: 1\n",
+        "version: 2\nrun_id: r1\nstatus: complete\nruns_planned: 1\nruns_done: 1\n",
+    ],
+)
+def test_load_manifest_invalid_file_is_a_config_error(tmp_path: Path, text: str) -> None:
+    path = tmp_path / "run.yaml"
+    path.write_text(text, encoding="utf-8")
+
+    with pytest.raises(ConfigError):
+        load_manifest(path)

@@ -98,7 +98,8 @@ def run(argv: list[str] | None = None) -> int:
     `typer.Exit(n)`: the parser reports usage errors as exit status 2, which
     is remapped here to 3, so a bare 2 from a command would be misread.
     """
-    printer = Printer(Settings())
+    # The command's own printer is out of reach here, so honour `--no-color` from the arguments.
+    printer = Printer(Settings(no_color="--no-color" in (sys.argv[1:] if argv is None else argv)))
     try:
         app(args=argv)
     except SystemExit as exc:

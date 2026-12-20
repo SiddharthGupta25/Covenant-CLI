@@ -35,9 +35,11 @@ promises:
 _GATE_YAML = """\
 version: 1
 parameters:
-  never_broken:     {max: 0}
-  must_kept_rate:   {min: 1.0}
-  should_kept_rate: {min: 0.90, on_fail: warn}
+  never_broken: {max: 0}
+# A rule with nothing to measure is undecided, never a pass. Add these once the
+# charter has `must` or `should` promises:
+#  must_kept_rate:   {min: 1.0}
+#  should_kept_rate: {min: 0.90, on_fail: warn}
 """
 
 _EXAMPLE_CASE_YAML = """\

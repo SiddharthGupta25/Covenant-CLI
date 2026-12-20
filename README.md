@@ -139,6 +139,8 @@ vow init my-agent        # writes vow.yaml, charter.yaml, gate.yaml, cases/examp
 vow init my-agent -o json   # lists created and skipped paths
 ```
 
+The starter `gate.yaml` has only `never_broken`, the one rule the starter charter has data for; add `must_kept_rate` or `should_kept_rate` once the charter has `must` or `should` promises (a rule with nothing to measure is `undecided`).
+
 Running it again is safe: existing files are skipped and never overwritten. The generated `.gitignore` keeps the `.covenant/` state folder out of Git.
 
 ```
@@ -227,15 +229,23 @@ Third-party checks load from the `covenant.checks` entry-point group. The entry 
 
 A promise judged over several runs is `broken` if any run broke it, else `undecided` if any run was undecided, else `kept`. In a run of all cases, a promise no case tests is `undecided`; with `--case`, `--tag` and the like it is shown as `not tested`. A run that could not finish keeps any `broken` verdict, but nothing in it is `kept`.
 
-Exit codes follow the required promises (`must`, `must_never`); `should` promises are reported but never change the code:
+### Gate, exit codes and the report
+
+If the project has a `gate.yaml`, `vow trial run` judges the verdicts against it (subset runs too). Only the parameters that can be computed from verdicts are measured so far: `never_broken` (broken `must_never` promises), `must_kept_rate`, `should_kept_rate` and `undecided_rate`. Every other parameter in the catalogue is `undecided` ("cannot be measured yet"). A rule with nothing to measure (for example `should_kept_rate` when no `should` promise was tested), or fewer samples than its `min_samples`, is `undecided` too, never a pass. An undecided promise only makes a rule `broken` when even counting it in the promise's favour would miss the limit. A `hold` rule that fails or is undecided changes the exit code; a `warn` rule is only shown. A project without `gate.yaml` is judged on its promises alone. `vow draft lint` warns (on stderr, exit code unchanged) about each rule that can only be `undecided` for this charter: a parameter not measured yet, or one whose promise kind the charter lacks.
+
+Exit codes (`should` promises and `warn` rules are reported but never change the code):
 
 | Exit | Meaning |
 |---|---|
-| 0 | Every required promise kept. |
-| 1 | A required promise is broken. |
-| 2 | A required promise is undecided (and none broken). |
-| 3 | Bad usage or charter, for example a case that tests a promise the charter lacks. |
+| 0 | Every required promise (`must`, `must_never`) is kept, no `hold` rule failed or is undecided, and the run finished. |
+| 1 | A required promise is broken, or a `hold` gate rule failed. |
+| 2 | Something is undecided (a required promise or a `hold` rule), or the run was interrupted, and nothing is broken. |
+| 3 | Bad usage, config or charter, for example a case that tests a promise the charter lacks, or an invalid `gate.yaml`. |
 | 4 | A run could not finish (unmocked tool, exhausted mock sequence, agent cannot be loaded). Wins over 1 and 2. |
+
+The report on stdout lists the broken verdicts first, then the undecided ones (`must_never`, then `must`, then `should`), then the promise, gate and run tables, then totals: runs (completed, agent errors and infrastructure failures counted apart), verdicts, and cost as token counts and seconds (no money amount). `--output json|yaml` prints the same data, with `broken`, `undecided`, `totals`, `gate` and `incomplete` keys. `--no-color` and `NO_COLOR` give plain text with no escape codes. The report makes no legal or regulatory compliance claim.
+
+**Interrupting a run.** Ctrl-C keeps every run that already finished (trace and verdicts are stored as each one ends), skips the rest and marks the run `incomplete` in `.covenant/runs/<run-id>/run.yaml` and in every output. An interrupted run never exits 0: it exits 1 if something is already broken, else 2. A process that dies without a chance to clean up leaves `run.yaml` saying `incomplete` as well.
 
 Each run itself has a status:
 

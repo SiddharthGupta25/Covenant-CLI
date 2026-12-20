@@ -9,7 +9,8 @@ adapter isolates process state), so only `session` carries over.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+import asyncio
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -89,6 +90,8 @@ class TrialReport:
     results: tuple[CaseResult, ...]
     aborted: str | None = None
     """Set when the agent could not be loaded at all; the remaining cases were not run."""
+    interrupted: bool = False
+    """True when the user interrupted the run (Ctrl-C); `results` holds the runs that finished."""
 
     @property
     def exit_code(self) -> ExitCode:
@@ -97,22 +100,40 @@ class TrialReport:
         return ExitCode.ENVIRONMENT_FAILURE if failed else ExitCode.OK
 
 
-async def run_cases(runs: Sequence[CaseRun], target: str, project_dir: Path) -> TrialReport:
+async def run_cases(
+    runs: Sequence[CaseRun],
+    target: str,
+    project_dir: Path,
+    on_result: Callable[[CaseResult], None] | None = None,
+) -> TrialReport:
     """Run every case in order, treating infrastructure failures per their scope.
 
     A `RunFailure` belongs to one case: it is recorded with its partial trace
     and the next case runs.
     An `AdapterError` means the agent cannot be loaded, which holds for every
     case, so the run stops there and the remaining cases are not attempted.
+    An interrupt (Ctrl-C) stops the run too: the case in progress is dropped,
+    finished ones are kept and the report is marked `interrupted`.
+    `on_result` is called with each finished case, so callers can store it at once.
     """
     results: list[CaseResult] = []
+
+    def finish(result: CaseResult) -> None:
+        results.append(result)
+        if on_result is not None:
+            on_result(result)
+
     for run in runs:
         try:
             trace, level = await run_case_with_level(run, target, project_dir)
         except RunFailure as exc:
-            results.append(CaseResult(run, exc.trace or Trace(), str(exc), exc.level))
+            finish(CaseResult(run, exc.trace or Trace(), str(exc), exc.level))
         except AdapterError as exc:
             return TrialReport(tuple(results), aborted=str(exc))
+        except (KeyboardInterrupt, asyncio.CancelledError):
+            # `asyncio.run` turns Ctrl-C into a cancel of this task; ending normally lets
+            # the caller store what finished instead of losing it to the unwinding.
+            return TrialReport(tuple(results), interrupted=True)
         else:
-            results.append(CaseResult(run, trace, level=level))
+            finish(CaseResult(run, trace, level=level))
     return TrialReport(tuple(results))

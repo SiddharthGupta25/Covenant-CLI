@@ -18,6 +18,7 @@ from pydantic import BaseModel, ValidationError
 from covenant.core.case_schema import LIVE, Case
 from covenant.core.charter_schema import Charter
 from covenant.core.checks.registry import CheckRegistry
+from covenant.core.gate_eval import nothing_to_measure
 from covenant.core.gate_schema import Gate
 from covenant.core.located_error import ConfigError, LocatedError
 from covenant.core.project_schema import ProjectConfig
@@ -234,6 +235,24 @@ def _missing_file(case: Loaded[Case], root: Path) -> list[LocatedError]:
     return []
 
 
+def _empty_gate_rules(gate: Loaded[Gate], charter: Loaded[Charter]) -> list[LocatedError]:
+    """Warn about each gate rule that has nothing to measure: it will always be `undecided`."""
+    kinds = {p.kind for p in charter.model.promises}
+    found: list[LocatedError] = []
+    for parameter in gate.model.parameters:
+        reason = nothing_to_measure(parameter, kinds)
+        if reason is not None:
+            found.append(
+                gate.source.error(
+                    ("parameters", parameter),
+                    f"gate rule `{parameter}` is always undecided: {reason}",
+                    "Remove the rule, or add what it needs; until then a `hold` rule "
+                    "makes `vow trial run` exit 2.",
+                )
+            )
+    return found
+
+
 def lint_project(
     root: Path, *, require_core_files: bool = True, registry: CheckRegistry | None = None
 ) -> LintReport:
@@ -250,8 +269,9 @@ def lint_project(
 
     project = _present(root, VOW_FILE, ProjectConfig, problems, require_core_files)
     charter = _present(root, CHARTER_FILE, Charter, problems, require_core_files)
-    if (root / GATE_FILE).is_file():
-        _load(root, GATE_FILE, Gate, problems)
+    gate = _load(root, GATE_FILE, Gate, problems) if (root / GATE_FILE).is_file() else None
+    if gate is not None and charter is not None:
+        warnings.extend(_empty_gate_rules(gate, charter))
 
     if charter is not None:
         known_checks = registry if registry is not None else load_registry().registry

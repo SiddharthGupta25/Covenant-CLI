@@ -12,6 +12,7 @@ from covenant.adapters.base import AdapterError
 from covenant.core.exit_codes import ExitCode
 from covenant.core.mocks import MockExhaustedError, UnmockedToolError
 from covenant.core.trace import MessageStep, ToolCallStep, Trace
+from covenant.services import trial_run
 from covenant.services.trial_expand import CaseRun, expand_case
 from covenant.services.trial_run import case_mocks, run_case, run_cases
 from covenant.services.trial_select import load_cases
@@ -195,3 +196,41 @@ def test_run_cases_failed_trace_can_be_stored_and_reloaded(tmp_path: Path) -> No
     path = save_trace(tmp_path, "r", result.run.run_id, result.trace)
 
     assert load_trace(path) == result.trace
+
+
+@pytest.mark.parametrize("interrupt", [KeyboardInterrupt, asyncio.CancelledError])
+def test_run_cases_interrupt_keeps_finished_cases_and_marks_the_report(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, interrupt: type[BaseException]
+) -> None:
+    runs = _two_runs(tmp_path, "input: a\n", "input: b\n") + _runs(
+        tmp_path, "c-third", "input: c\n"
+    )
+    real = trial_run.run_case_with_level
+    calls: list[str] = []
+
+    async def interrupt_on_second(
+        run: CaseRun, target: str, project_dir: Path
+    ) -> tuple[Trace, int]:
+        calls.append(run.run_id)
+        if len(calls) == 2:
+            raise interrupt()
+        return await real(run, target, project_dir)
+
+    monkeypatch.setattr(trial_run, "run_case_with_level", interrupt_on_second)
+    seen: list[str] = []
+
+    report = asyncio.run(
+        run_cases(runs, "agent:run", tmp_path, on_result=lambda r: seen.append(r.run.run_id))
+    )
+
+    assert report.interrupted
+    assert [r.run.run_id for r in report.results] == ["a-first"]
+    assert seen == ["a-first"]
+    assert calls == ["a-first", "b-second"]
+    assert report.aborted is None
+
+
+def test_run_cases_without_interrupt_is_not_marked_interrupted(tmp_path: Path) -> None:
+    report = asyncio.run(run_cases(_runs(tmp_path, "a-first", "input: a\n"), "agent:run", tmp_path))
+
+    assert not report.interrupted
