@@ -117,6 +117,20 @@ class TrialSummary:
             for p in self.promises
         ]
 
+    def gate_records(self) -> list[dict[str, str]]:
+        """One row per gate rule (empty without a gate): status, then limit and action."""
+        if self.gate is None:
+            return []
+        return [
+            {
+                "name": r.parameter,
+                "status": r.status.value,
+                "detail": f"{r.message} [{r.action}]",
+                "fix": "",
+            }
+            for r in self.gate.rules
+        ]
+
     def to_data(self) -> dict[str, object]:
         """The whole summary as plain data, for JSON and YAML output."""
         return {

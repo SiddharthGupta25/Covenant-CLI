@@ -140,3 +140,43 @@ def build_report(summary: TrialSummary) -> RunReport:
         undecided=_entries(summary, VerdictStatus.UNDECIDED, kinds),
         totals=totals,
     )
+
+
+def entry_records(entries: tuple[ReportEntry, ...], status: VerdictStatus) -> list[dict[str, str]]:
+    """Rows in the shape `Printer.records` draws: `case: promise`, the status, the reason."""
+    return [
+        {
+            "name": f"{e.case}: {e.promise}",
+            "status": status.value,
+            "detail": e.message if e.step is None else f"{e.message} (step {e.step})",
+            "fix": "",
+        }
+        for e in entries
+    ]
+
+
+def totals_lines(totals: RunTotals) -> dict[str, str]:
+    """The totals as three labelled lines: runs, verdicts and cost."""
+    return {
+        "runs": (
+            f"{totals.runs_done} of {totals.runs_planned} finished: {totals.completed} completed, "
+            f"{totals.agent_errors} agent error(s), "
+            f"{totals.infrastructure_failures} infrastructure failure(s)"
+        ),
+        "verdicts": (f"{totals.kept} kept, {totals.broken} broken, {totals.undecided} undecided"),
+        "cost": (
+            f"{totals.input_tokens} input tokens, {totals.output_tokens} output tokens, "
+            f"{totals.seconds:.1f} s"
+        ),
+    }
+
+
+def full_data(summary: TrialSummary) -> dict[str, object]:
+    """What `--output json|yaml` prints: the summary plus the report's sections and totals."""
+    report = build_report(summary).to_data()
+    return {
+        **summary.to_data(),
+        "broken": report["broken"],
+        "undecided": report["undecided"],
+        "totals": report["totals"],
+    }

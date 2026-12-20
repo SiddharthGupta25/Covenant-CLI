@@ -16,7 +16,15 @@ from covenant.cli.theme import BROKEN, KEPT, UNDECIDED
 from covenant.core.exit_codes import ExitCode, UsageError, VerdictExit
 from covenant.core.verdict import VerdictStatus
 from covenant.services.check_plugins import load_registry
-from covenant.services.trial import AGENT_ERROR, FAILED, TrialPlan, execute_trial, plan_trial
+from covenant.services.trial import (
+    AGENT_ERROR,
+    FAILED,
+    TrialPlan,
+    TrialSummary,
+    execute_trial,
+    plan_trial,
+)
+from covenant.services.trial_report import build_report, entry_records, full_data, totals_lines
 from covenant.services.trial_select import CaseSelector
 
 PathArg = Annotated[Path, typer.Argument(help="Project directory. Defaults to the current one.")]
@@ -101,10 +109,9 @@ def run_command(
     summary = execute_trial(plan, datetime.now(UTC), loaded.registry)
 
     if printer.settings.output is OutputFormat.TABLE:
-        printer.records(summary.to_records(), _STYLES)
-        printer.records(summary.promise_records(), _STYLES)
+        _print_report(printer, summary)
     else:
-        printer.result(summary.to_data())
+        printer.result(full_data(summary))
     for row in summary.cases:
         if row.status == FAILED:
             printer.error(f"{row.run_id}: {row.detail}")
@@ -128,6 +135,33 @@ def run_command(
     if summary.exit_code is not ExitCode.OK:
         raise VerdictExit(summary.exit_code, _EXIT_MESSAGES[summary.exit_code])
     printer.info(f"traces in {summary.directory}")
+
+
+def _print_report(printer: Printer, summary: TrialSummary) -> None:
+    """Table report on stdout: broken, then undecided, then the detail tables, then totals."""
+    report = build_report(summary)
+    if report.incomplete:
+        totals = report.totals
+        printer.heading(f"INCOMPLETE: {totals.runs_done} of {totals.runs_planned} runs finished")
+    sections = (
+        ("Broken", report.broken, VerdictStatus.BROKEN),
+        ("Undecided", report.undecided, VerdictStatus.UNDECIDED),
+    )
+    for title, entries, status in sections:
+        if entries:
+            printer.heading(f"{title} ({len(entries)})")
+            printer.records(entry_records(entries, status), _STYLES)
+    tables = (
+        ("Promises", summary.promise_records()),
+        ("Gate", summary.gate_records()),
+        ("Runs", summary.to_records()),
+    )
+    for title, rows in tables:
+        if rows:
+            printer.heading(title)
+            printer.records(rows, _STYLES)
+    printer.heading("Totals")
+    printer.result(dict(totals_lines(report.totals)))
 
 
 def _confirm_real_tools(plan: TrialPlan, yes: bool, printer: Printer) -> None:
