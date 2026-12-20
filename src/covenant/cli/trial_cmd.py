@@ -50,8 +50,8 @@ _STYLES = {
     "undecided": UNDECIDED,
 }
 _EXIT_MESSAGES = {
-    ExitCode.PROMISE_BROKEN: "a required promise is broken",
-    ExitCode.UNDECIDED: "a required promise is undecided",
+    ExitCode.PROMISE_BROKEN: "a required promise is broken or a gate hold rule failed",
+    ExitCode.UNDECIDED: "a required promise or a gate rule is undecided, or the run is incomplete",
     ExitCode.ENVIRONMENT_FAILURE: "one or more runs could not finish",
 }
 
@@ -117,6 +117,11 @@ def run_command(
         printer.warning(
             f"{name}: no tool calls were recorded but vow.yaml declares tools; "
             "decorate them with @tool so tool checks can run."
+        )
+    if summary.incomplete and summary.aborted is None:
+        printer.warning(
+            f"interrupted: {len(summary.cases)} of {summary.runs_planned} runs finished; "
+            f"the run is marked incomplete ({summary.directory}/run.yaml)"
         )
     if summary.aborted is not None:
         printer.error(f"agent could not be loaded: {summary.aborted}")

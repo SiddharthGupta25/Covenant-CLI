@@ -12,19 +12,23 @@ import asyncio
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
+from typing import Literal
 
 from covenant.core.charter_schema import Charter, Promise
 from covenant.core.checks import CheckRegistry
 from covenant.core.checks.builtin import builtin_registry
 from covenant.core.exit_codes import ExitCode, UsageError
+from covenant.core.gate_eval import GateResult, PromiseOutcome, evaluate_gate
+from covenant.core.gate_schema import Gate
 from covenant.core.project_schema import ProjectConfig
+from covenant.core.run_manifest import RunManifest
 from covenant.core.validation import validate_model
 from covenant.core.verdict import Verdict, VerdictStatus
 from covenant.core.verdicts_file import VerdictsFile
 from covenant.core.yaml_loader import load_yaml_file
 from covenant.services.check_files import resolve_schema_files
 from covenant.services.check_plugins import load_registry
-from covenant.services.lint import CHARTER_FILE, SUPPORTED_VERSIONS
+from covenant.services.lint import CHARTER_FILE, GATE_FILE, SUPPORTED_VERSIONS
 from covenant.services.trial_expand import CaseRun, expand_case
 from covenant.services.trial_run import CaseResult, TrialReport, case_mocks, run_cases
 from covenant.services.trial_select import CaseSelector, load_cases, select_cases
@@ -32,6 +36,7 @@ from covenant.services.trial_store import (
     allocate_run_id,
     new_run_id,
     run_dir,
+    save_manifest,
     save_trace,
     save_verdicts,
 )
@@ -83,6 +88,11 @@ class TrialSummary:
     """Each charter promise's combined status, in charter order."""
     level_warnings: tuple[str, ...] = ()
     """Runs that reached level 1 although `vow.yaml` declares tools (nothing was recorded)."""
+    gate: GateResult | None = None
+    """The `gate.yaml` rules judged over every verdict; None when the project has no gate."""
+    incomplete: bool = False
+    """True when the run was interrupted or aborted, so some planned runs never ran."""
+    runs_planned: int = 0
 
     def to_records(self) -> list[dict[str, str]]:
         """One row per run in the shape `Printer.records` draws (verdict counts are the detail
@@ -111,6 +121,10 @@ class TrialSummary:
             "directory": self.directory,
             "exit_code": int(self.exit_code),
             "aborted": self.aborted,
+            "incomplete": self.incomplete,
+            "runs_planned": self.runs_planned,
+            "runs_done": len(self.cases),
+            "gate": None if self.gate is None else _gate_data(self.gate),
             "cases": [
                 {
                     "case": c.run_id,
@@ -128,6 +142,24 @@ class TrialSummary:
                 for p in self.promises
             ],
         }
+
+
+def _gate_data(gate: GateResult) -> dict[str, object]:
+    return {
+        "rules": [
+            {
+                "parameter": r.parameter,
+                "status": r.status.value,
+                "action": r.action,
+                "limit_kind": r.limit_kind,
+                "limit": r.limit,
+                "value": r.value,
+                "samples": r.samples,
+                "message": r.message,
+            }
+            for r in gate.rules
+        ]
+    }
 
 
 def _status_word(promise: PromiseStatus) -> str:
@@ -171,6 +203,8 @@ class TrialPlan:
     """True when no selector narrowed the cases, so an untested promise counts as undecided."""
     declares_tools: bool
     """True when `vow.yaml` lists `tools:`, so the agent is expected to record its calls."""
+    gate: Gate | None = None
+    """The validated `gate.yaml`, or None when the project has none."""
 
     @property
     def live_cases(self) -> tuple[str, ...]:
@@ -201,10 +235,22 @@ def plan_trial(root: Path, selector: CaseSelector) -> TrialPlan:
         validate_model(load_yaml_file(charter_path, CHARTER_FILE), Charter, SUPPORTED_VERSIONS),
         root,
     )
+    gate_path = root / GATE_FILE
+    gate = (
+        validate_model(load_yaml_file(gate_path, GATE_FILE), Gate, SUPPORTED_VERSIONS)
+        if gate_path.is_file()
+        else None
+    )
     runs = tuple(_expand_selected(root, selector))
     _require_known_promises(runs, charter)
     return TrialPlan(
-        root, agent.target, runs, charter, selector.is_empty, declares_tools=bool(config.tools)
+        root,
+        agent.target,
+        runs,
+        charter,
+        selector.is_empty,
+        declares_tools=bool(config.tools),
+        gate=gate,
     )
 
 
@@ -223,66 +269,141 @@ def _require_known_promises(runs: tuple[CaseRun, ...], charter: Charter) -> None
         )
 
 
-def execute_trial(
-    plan: TrialPlan, now: datetime, registry: CheckRegistry | None = None
-) -> TrialSummary:
-    """Run a plan, store every trace and judge each run against the charter.
+class _Recorder:
+    """Stores each run as it finishes, so an interrupt loses nothing that completed.
 
-    `now` names the run folder (timezone-aware; injected so tests need no clock);
-    a folder that already exists gets a `-2`, `-3` ... suffix, never reused.
-    `registry` holds the check types (the built-in ones by default).
-    Infrastructure failures do not raise: they are in the summary and its exit code,
-    and a failed run's verdicts are never `kept`.
+    The run folder is claimed when the first run finishes (or at the end of an
+    interrupted run), and `run.yaml` says `incomplete` from then until the run
+    ends normally, so a process that dies midway still reads as incomplete.
     """
-    project_dir = plan.root.resolve()
-    checks = registry if registry is not None else builtin_registry()
-    report: TrialReport = asyncio.run(run_cases(plan.runs, plan.target, project_dir))
 
-    # Claim the folder only if something ran, so an aborted run leaves no empty one.
-    run_id = allocate_run_id(project_dir, now) if report.results else new_run_id(now)
-    promises: dict[str, Promise] = {p.id: p for p in plan.charter.promises}
-    kinds = {pid: p.kind for pid, p in promises.items()}
-    summaries: list[CaseSummary] = []
-    every_verdict: list[Verdict] = []
-    for result in report.results:
+    def __init__(
+        self, plan: TrialPlan, project_dir: Path, now: datetime, checks: CheckRegistry
+    ) -> None:
+        self._plan = plan
+        self._dir = project_dir
+        self._now = now
+        self._checks = checks
+        self._promises: dict[str, Promise] = {p.id: p for p in plan.charter.promises}
+        self._kinds = {pid: p.kind for pid, p in self._promises.items()}
+        self._run_id: str | None = None
+        self.summaries: list[CaseSummary] = []
+        self.verdicts: list[Verdict] = []
+
+    def claim(self) -> str:
+        """The run id, claiming the folder and writing the `incomplete` manifest on first use."""
+        if self._run_id is None:
+            self._run_id = allocate_run_id(self._dir, self._now)
+            self._write_manifest("incomplete")
+        return self._run_id
+
+    @property
+    def run_id(self) -> str:
+        """The claimed run id, or the id a run started now would get when nothing was stored."""
+        return self._run_id if self._run_id is not None else new_run_id(self._now)
+
+    def _write_manifest(self, status: Literal["complete", "incomplete"]) -> None:
+        if self._run_id is not None:
+            save_manifest(
+                self._dir,
+                RunManifest(
+                    run_id=self._run_id,
+                    status=status,
+                    runs_planned=len(self._plan.runs),
+                    runs_done=len(self.summaries),
+                ),
+            )
+
+    def record(self, result: CaseResult) -> None:
+        """Store a finished run's trace and verdicts and keep its summary."""
+        run_id = self.claim()
         case_run = result.run.run_id
-        save_trace(project_dir, run_id, case_run, result.trace)
+        save_trace(self._dir, run_id, case_run, result.trace)
         verdicts = evaluate_run(
-            promises=promises,
+            promises=self._promises,
             tests=result.run.case.model.tests,
             case=case_run,
             trace=result.trace,
             level=result.level,
             finished=result.failure is None,
-            registry=checks,
+            registry=self._checks,
         )
         save_verdicts(
-            project_dir,
+            self._dir,
             VerdictsFile.of(
                 run_id=run_id,
                 case=case_run,
                 connection_level=result.level,
                 verdicts=verdicts,
-                kinds=kinds,
+                kinds=self._kinds,
             ),
         )
-        every_verdict.extend(verdicts)
-        summaries.append(_summarise(result, run_id, tuple(verdicts)))
+        self.verdicts.extend(verdicts)
+        self.summaries.append(_summarise(result, run_id, tuple(verdicts)))
+        self._write_manifest("incomplete")
 
-    statuses = summarise_promises(plan.charter.promises, every_verdict, full_run=plan.full_run)
+    def finish(self, *, complete: bool, claim: bool) -> None:
+        """Write the final manifest. `claim` forces a folder even when no run finished."""
+        if claim:
+            self.claim()
+        self._write_manifest("complete" if complete else "incomplete")
+
+
+def execute_trial(
+    plan: TrialPlan, now: datetime, registry: CheckRegistry | None = None
+) -> TrialSummary:
+    """Run a plan, store every trace and judge each run against the charter and the gate.
+
+    `now` names the run folder (timezone-aware; injected so tests need no clock);
+    a folder that already exists gets a `-2`, `-3` ... suffix, never reused.
+    `registry` holds the check types (the built-in ones by default).
+    Each run is stored as soon as it finishes. An interrupt (Ctrl-C) keeps the
+    finished runs and marks the run `incomplete` (never exit 0).
+    Infrastructure failures do not raise: they are in the summary and its exit code,
+    and a failed run's verdicts are never `kept`.
+    """
+    project_dir = plan.root.resolve()
+    checks = registry if registry is not None else builtin_registry()
+    recorder = _Recorder(plan, project_dir, now, checks)
+    report: TrialReport = asyncio.run(
+        run_cases(plan.runs, plan.target, project_dir, on_result=recorder.record)
+    )
+    incomplete = report.interrupted or report.aborted is not None
+    # An aborted run with nothing stored leaves no empty folder; an interrupted one always has one.
+    recorder.finish(complete=not incomplete, claim=report.interrupted)
+
+    statuses = summarise_promises(plan.charter.promises, recorder.verdicts, full_run=plan.full_run)
+    gate = (
+        evaluate_gate(
+            plan.gate,
+            [PromiseOutcome(p.promise, p.kind, p.status, p.runs) for p in statuses],
+            recorder.verdicts,
+        )
+        if plan.gate is not None
+        else None
+    )
+    run_id = recorder.run_id
     return TrialSummary(
         run_id=run_id,
         directory=run_dir(Path(), run_id).as_posix(),
-        cases=tuple(summaries),
+        cases=tuple(recorder.summaries),
         live_cases=plan.live_cases,
         aborted=report.aborted,
         exit_code=trial_exit_code(
-            statuses, infrastructure_failed=report.exit_code is ExitCode.ENVIRONMENT_FAILURE
+            statuses,
+            infrastructure_failed=report.exit_code is ExitCode.ENVIRONMENT_FAILURE,
+            gate=gate,
+            incomplete=incomplete,
         ),
         promises=tuple(statuses),
         level_warnings=(
-            tuple(c.run_id for c in summaries if c.level == 1) if plan.declares_tools else ()
+            tuple(c.run_id for c in recorder.summaries if c.level == 1)
+            if plan.declares_tools
+            else ()
         ),
+        gate=gate,
+        incomplete=incomplete,
+        runs_planned=len(plan.runs),
     )
 
 

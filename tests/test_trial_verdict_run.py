@@ -102,6 +102,7 @@ def test_broken_required_promise_exits_one_and_names_the_step(project: Path) -> 
 
 def test_broken_should_promise_does_not_change_the_exit_code(project: Path) -> None:
     # tool_called is `must` and kept; `short` (max 3 steps) is a should that breaks via 2 calls.
+    (project / "gate.yaml").unlink()  # the starter gate has a must_never rule this subset lacks
     _case(project, "chatty", "short, looked-up", "input: tool:x\n" + _MOCKS)
     (project / "charter.yaml").write_text(
         _CHARTER.replace("max_steps, value: 3", "max_steps, value: 1"), encoding="utf-8"
