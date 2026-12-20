@@ -16,6 +16,7 @@ from typing import Any
 
 from ruamel.yaml import YAML
 
+from covenant.core.run_manifest import MANIFEST_VERSION, RunManifest
 from covenant.core.trace import Trace
 from covenant.core.validation import validate_model
 from covenant.core.verdicts_file import VERDICTS_VERSION, VerdictsFile
@@ -24,6 +25,7 @@ from covenant.services.init_templates import STATE_DIR
 
 TRACE_VERSION = 1
 RUNS_DIR = "runs"
+MANIFEST_FILE = "run.yaml"
 _RUN_ID_FORMAT = "%Y%m%dT%H%M%SZ"
 
 
@@ -101,3 +103,15 @@ def load_trace(path: Path) -> Trace:
     """Read a stored trace. Raises `ConfigError` (exit 3) if missing, unreadable or invalid."""
     stored = validate_model(load_yaml_file(path), TraceFile, {TRACE_VERSION})
     return Trace.model_validate(stored.model_dump(exclude={"version"}))
+
+
+def save_manifest(project_dir: Path, manifest: RunManifest) -> Path:
+    """Write `run.yaml` in the run folder (overwriting the earlier one) and return its path."""
+    path = run_dir(project_dir, manifest.run_id) / MANIFEST_FILE
+    _write_yaml(path, manifest.model_dump(mode="json"))
+    return path
+
+
+def load_manifest(path: Path) -> RunManifest:
+    """Read a run manifest. Raises `ConfigError` (exit 3) if missing, unreadable or invalid."""
+    return validate_model(load_yaml_file(path), RunManifest, {MANIFEST_VERSION})
