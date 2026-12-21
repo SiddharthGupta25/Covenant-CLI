@@ -29,6 +29,7 @@ SETTINGS: dict[str, type] = {
     "limits.max_cost_usd": float,
     "run.repeat": int,
     "run.concurrency": int,
+    "explain.context_steps": int,
     "privacy.reports_include_content": bool,
     "judge.enabled": bool,
     "judge.provider": str,

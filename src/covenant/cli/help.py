@@ -37,11 +37,29 @@ def _metavar(param: Any, ctx: Any) -> str:
     return described if described.startswith(("<", "[")) else f"<{described}>"
 
 
+def _is_argument(param: Any) -> bool:
+    return bool(param.param_type_name == "argument")
+
+
+def _argument_label(param: Any) -> str:
+    """`<name>` for a required argument, `[name]` for an optional one."""
+    name = str(param.name).replace("_", "-")
+    return f"<{name}>" if param.required else f"[{name}]"
+
+
+def _argument_rows(command: Any, ctx: Any) -> list[tuple[str, str]]:
+    return [
+        (_argument_label(p), getattr(p, "help", None) or "")
+        for p in command.get_params(ctx)
+        if _is_argument(p)
+    ]
+
+
 def _option_rows(command: Any, ctx: Any) -> list[tuple[str, str]]:
     rows: list[tuple[str, str]] = []
     for param in command.get_params(ctx):
         names = getattr(param, "opts", None)
-        if not names or getattr(param, "hidden", False):
+        if not names or _is_argument(param) or getattr(param, "hidden", False):
             continue
         label = ", ".join(sorted(names, key=len))
         if not getattr(param, "is_flag", False):
@@ -61,7 +79,9 @@ def render_help(command: Any, ctx: Any, console: Console | None = None) -> None:
     if command.help:
         parts += [Text(command.help.strip().splitlines()[0]), Text("")]
 
+    arguments = _argument_rows(command, ctx)
     usage = ctx.command_path + (" <command>" if hasattr(command, "list_commands") else "")
+    usage = " ".join([usage, *(label for label, _ in arguments)])
     parts.append(_section("Usage", Text(f"{usage} [options]", style=ACCENT)))
 
     if hasattr(command, "list_commands"):
@@ -72,6 +92,9 @@ def render_help(command: Any, ctx: Any, console: Console | None = None) -> None:
                 rows.append((name, (sub.help or "").strip().splitlines()[0] if sub.help else ""))
         if rows:
             parts += [Text(""), _section("Commands", _columns(rows))]
+
+    if arguments:
+        parts += [Text(""), _section("Arguments", _columns(arguments))]
 
     parts += [Text(""), _section("Options", _columns(_option_rows(command, ctx)))]
     console.print(Group(*parts))

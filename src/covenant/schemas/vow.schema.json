@@ -43,6 +43,20 @@
       "title": "AgentConfig",
       "type": "object"
     },
+    "ExplainConfig": {
+      "additionalProperties": false,
+      "description": "What `vow explain` shows.",
+      "properties": {
+        "context_steps": {
+          "default": 3,
+          "minimum": 0,
+          "title": "Context Steps",
+          "type": "integer"
+        }
+      },
+      "title": "ExplainConfig",
+      "type": "object"
+    },
     "JudgeConfig": {
       "additionalProperties": false,
       "description": "Optional model judge; off by default.",
@@ -222,6 +236,9 @@
       },
       "title": "Checks",
       "type": "object"
+    },
+    "explain": {
+      "$ref": "#/$defs/ExplainConfig"
     },
     "judge": {
       "$ref": "#/$defs/JudgeConfig"

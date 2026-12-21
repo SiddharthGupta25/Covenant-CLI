@@ -82,3 +82,25 @@ def test_root_help_doctor_line_mentions_jsonl() -> None:
     out = " ".join(runner.invoke(app, ["--help"]).stdout.split())
 
     assert "saves the trace as JSONL" in out
+
+
+def test_command_help_lists_arguments_apart_from_options() -> None:
+    out = runner.invoke(app, ["explain", "--help"]).stdout
+
+    assert "vow explain <promise-id> [path] [options]" in out
+    arguments, options = out.split("Arguments")[1].split("Options")
+    assert "<promise-id>" in arguments and "[path]" in arguments
+    assert "Id of the promise in charter.yaml." in arguments
+    assert "promise" not in options.split("--run")[0]
+    assert "<path>" not in out
+
+
+@pytest.mark.parametrize("command", [["init"], ["doctor"], ["draft", "lint"], ["trial", "run"]])
+def test_command_help_shows_the_optional_path_argument(command: list[str]) -> None:
+    out = runner.invoke(app, [*command, "--help"]).stdout
+
+    assert f"vow {' '.join(command)} [path] [options]" in out
+
+
+def test_help_without_arguments_has_no_arguments_section() -> None:
+    assert "Arguments" not in runner.invoke(app, ["--help"]).stdout

@@ -17,6 +17,7 @@ privacy:
     fields: [email, phone, card_number]
     patterns: []
   reports_include_content: false
+explain: {context_steps: 3}
 judge:
   enabled: false
 plugins: []
