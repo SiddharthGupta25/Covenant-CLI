@@ -1,19 +1,22 @@
 """`vow trial run`: select, expand, run, judge and store the cases of a project (#28, #29).
 
 Each run's trace is stored, then the promises its case tests are checked and the
-verdicts stored next to it. The summary says whether each run completed, failed
-for an infrastructure reason, or completed with the agent raising, and gives each
-promise's combined status. No gate yet: the exit code follows the required promises.
+verdicts stored next to it. Checks judge the raw trace; everything stored or
+returned in the summary is redacted first (`privacy.redact`). The summary says
+whether each run completed, failed for an infrastructure reason, or completed
+with the agent raising, and gives each promise's combined status. No gate yet:
+the exit code follows the required promises.
 """
 
 from __future__ import annotations
 
 import asyncio
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
 from typing import Literal
 
+from covenant.adapters.python_adapter import ToolCheck
 from covenant.core.charter_schema import Charter, Promise
 from covenant.core.checks import CheckRegistry
 from covenant.core.checks.builtin import builtin_registry
@@ -21,6 +24,7 @@ from covenant.core.exit_codes import ExitCode, UsageError
 from covenant.core.gate_eval import GateResult, PromiseOutcome, evaluate_gate
 from covenant.core.gate_schema import Gate
 from covenant.core.project_schema import ProjectConfig
+from covenant.core.redaction import Redactor
 from covenant.core.run_manifest import RunManifest
 from covenant.core.trace import Usage
 from covenant.core.validation import validate_model
@@ -29,6 +33,7 @@ from covenant.core.verdicts_file import VerdictsFile
 from covenant.core.yaml_loader import load_yaml_file
 from covenant.services.check_files import resolve_schema_files
 from covenant.services.check_plugins import load_registry
+from covenant.services.declarations import declaration_check
 from covenant.services.lint import CHARTER_FILE, GATE_FILE, SUPPORTED_VERSIONS
 from covenant.services.trial_expand import CaseRun, expand_case
 from covenant.services.trial_run import CaseResult, TrialReport, case_mocks, run_cases
@@ -222,6 +227,10 @@ class TrialPlan:
     """True when `vow.yaml` lists `tools:`, so the agent is expected to record its calls."""
     gate: Gate | None = None
     """The validated `gate.yaml`, or None when the project has none."""
+    redactor: Redactor = field(default_factory=Redactor)
+    """The `privacy.redact` rules from `vow.yaml`."""
+    check_tools: ToolCheck | None = None
+    """Rejects a `@tool` that contradicts `vow.yaml` before the agent is called."""
 
     @property
     def live_cases(self) -> tuple[str, ...]:
@@ -239,9 +248,8 @@ def plan_trial(root: Path, selector: CaseSelector) -> TrialPlan:
     config_path = root / "vow.yaml"
     if not config_path.is_file():
         raise UsageError(f"No vow.yaml in {root}. Run `vow init` first.")
-    config = validate_model(
-        load_yaml_file(config_path, "vow.yaml"), ProjectConfig, SUPPORTED_VERSIONS
-    )
+    loaded = load_yaml_file(config_path, "vow.yaml")
+    config = validate_model(loaded, ProjectConfig, SUPPORTED_VERSIONS)
     agent = config.agent
     if agent.adapter != "python" or not isinstance(agent.target, str):
         raise UsageError(f"The {agent.adapter} adapter is not available for trials yet.")
@@ -268,6 +276,8 @@ def plan_trial(root: Path, selector: CaseSelector) -> TrialPlan:
         selector.is_empty,
         declares_tools=bool(config.tools),
         gate=gate,
+        redactor=Redactor(config.privacy.redact.fields, config.privacy.redact.patterns),
+        check_tools=declaration_check(loaded, config),
     )
 
 
@@ -332,10 +342,16 @@ class _Recorder:
             )
 
     def record(self, result: CaseResult) -> None:
-        """Store a finished run's trace and verdicts and keep its summary."""
+        """Store a finished run's trace and verdicts and keep its summary, all redacted."""
         run_id = self.claim()
         case_run = result.run.run_id
-        save_trace(self._dir, run_id, case_run, result.trace)
+        redactor = self._plan.redactor.for_trace(result.trace)
+        masked = replace(
+            result,
+            trace=redactor.trace(result.trace),
+            failure=None if result.failure is None else redactor.text(result.failure),
+        )
+        save_trace(self._dir, run_id, case_run, masked.trace)
         verdicts = evaluate_run(
             promises=self._promises,
             tests=result.run.case.model.tests,
@@ -345,6 +361,7 @@ class _Recorder:
             finished=result.failure is None,
             registry=self._checks,
         )
+        verdicts = [redactor.verdict(v) for v in verdicts]  # judged raw, stored masked
         save_verdicts(
             self._dir,
             VerdictsFile.of(
@@ -356,7 +373,7 @@ class _Recorder:
             ),
         )
         self.verdicts.extend(verdicts)
-        self.summaries.append(_summarise(result, run_id, tuple(verdicts)))
+        self.summaries.append(_summarise(masked, run_id, tuple(verdicts)))
         self._write_manifest("incomplete")
 
     def finish(self, *, complete: bool, claim: bool) -> None:
@@ -376,6 +393,8 @@ def execute_trial(
     `registry` holds the check types (the built-in ones by default).
     Each run is stored as soon as it finishes. An interrupt (Ctrl-C) keeps the
     finished runs and marks the run `incomplete` (never exit 0).
+    A `@tool` that contradicts `vow.yaml` raises `ConfigError` (exit 3) before the
+    agent is called, so nothing runs or is stored.
     Infrastructure failures do not raise: they are in the summary and its exit code,
     and a failed run's verdicts are never `kept`.
     """
@@ -383,7 +402,13 @@ def execute_trial(
     checks = registry if registry is not None else builtin_registry()
     recorder = _Recorder(plan, project_dir, now, checks)
     report: TrialReport = asyncio.run(
-        run_cases(plan.runs, plan.target, project_dir, on_result=recorder.record)
+        run_cases(
+            plan.runs,
+            plan.target,
+            project_dir,
+            on_result=recorder.record,
+            check_tools=plan.check_tools,
+        )
     )
     incomplete = report.interrupted or report.aborted is not None
     # An aborted run with nothing stored leaves no empty folder; an interrupted one always has one.
@@ -405,7 +430,7 @@ def execute_trial(
         directory=run_dir(Path(), run_id).as_posix(),
         cases=tuple(recorder.summaries),
         live_cases=plan.live_cases,
-        aborted=report.aborted,
+        aborted=None if report.aborted is None else plan.redactor.text(report.aborted),
         exit_code=trial_exit_code(
             statuses,
             infrastructure_failed=report.exit_code is ExitCode.ENVIRONMENT_FAILURE,

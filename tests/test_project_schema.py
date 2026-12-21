@@ -147,6 +147,18 @@ def test_project_config_invalid_value_is_located(snippet: str, field: str) -> No
     assert errors[0].line is not None
 
 
+@pytest.mark.parametrize("pattern", ["(unclosed", "[z-a]", "a{99999999999}"])
+def test_project_config_invalid_redaction_pattern_is_located(pattern: str) -> None:
+    text = _PYTHON_AGENT + f"privacy:\n  redact:\n    patterns: ['ok', '{pattern}']\n"
+
+    errors = _errors(text)
+
+    assert errors[0].field == "privacy.redact.patterns[1]"
+    assert errors[0].line == 7
+    assert "regular expression" in errors[0].message
+    assert pattern not in errors[0].message
+
+
 def test_project_config_missing_agent_names_the_missing_key() -> None:
     errors = _errors("version: 1\n")
 

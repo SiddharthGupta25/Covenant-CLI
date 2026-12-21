@@ -10,6 +10,7 @@ from __future__ import annotations
 ANSWERS = 1
 TRACED = 2
 CONTROLLED = 3
+LEVEL_NAMES = {ANSWERS: "answers", TRACED: "traced", CONTROLLED: "controlled"}
 
 
 def derive_level(*, instrumented: bool, controlled: bool) -> int:

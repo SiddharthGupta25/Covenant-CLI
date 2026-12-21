@@ -4,7 +4,8 @@ One file per `CaseRun`, named `<case-run-id>.yaml`. Case ids are restricted to
 `[a-z0-9-]`, so they are safe file names on every OS. Files declare
 `version: 1` like every other YAML file and load back through the same
 validation as project files, so a hand-edited or corrupt trace is a located
-error (exit 3) rather than a crash. Redaction is not applied yet.
+error (exit 3) rather than a crash. These functions write what they are given:
+callers redact first (see services/trial.py).
 """
 
 from __future__ import annotations
