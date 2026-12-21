@@ -16,6 +16,7 @@ from covenant.cli.options import NoColorOpt, OutputOpt, QuietOpt, VerboseOpt, ap
 from covenant.cli.output import OutputFormat, Printer, Settings
 from covenant.cli.theme import TAGLINE
 from covenant.cli.trial_cmd import register as register_trial
+from covenant.cli.tui_cmd import register as register_tui
 from covenant.core.exit_codes import ExitCode, VowError
 
 _PARSER_USAGE_STATUS = 2
@@ -91,6 +92,7 @@ for _name, _help in GROUPS.items():
 register_init(app)
 register_doctor(app)
 register_explain(app)
+register_tui(app)
 
 
 def run(argv: list[str] | None = None) -> int:
