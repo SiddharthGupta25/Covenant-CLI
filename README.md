@@ -168,7 +168,7 @@ cases/search.yaml:3 [tests[1]]: unknown promise `no-card-in-repl` (not in charte
   fix: Did you mean `no-card-in-reply`?
 ```
 
-It reads files only: no network calls, and none of your code is imported or run. Exit 0 when clean, 3 on any error. A fresh `vow init` project lints clean.
+It reads files only: no network calls, and none of your code is imported or run unless you pass `--load-checks` (see "Your own checks" below). Exit 0 when clean, 3 on any error. A fresh `vow init` project lints clean.
 
 ## Declaring tools: `@tool` and mocks
 
@@ -248,6 +248,44 @@ Built-in checks: `equals`, `contains`, `matches`, `not_matches`, `json_schema`, 
 `json_schema` takes the schema inline (`schema:`) or as a file inside the project (`schema_file: schemas/reply.json`); give exactly one.
 
 Third-party checks load from the `covenant.checks` entry-point group. The entry point's name is the check's name and must be namespaced (`acme.foo`), because built-in names are reserved; its target is a `Check` (or a function returning one). A plugin that fails to load is reported on stderr and its promises come out `undecided`.
+
+#### Your own checks
+
+A rule that belongs to one project can live in that project. Register it under `checks:` in `vow.yaml`; the name must start with `local.`:
+
+```yaml
+checks:
+  local.short_reply: checks:short_reply    # module:function, from the project folder
+```
+
+```python
+# checks.py
+from covenant.core.checks.base import Check, CheckContext, CheckParams, Outcome
+from covenant.core.trace import MessageStep
+
+
+class Limit(CheckParams):
+    limit: int
+
+
+def _evaluate(context: CheckContext, params: Limit) -> Outcome:
+    for step in reversed(context.trace.steps):
+        if isinstance(step, MessageStep) and step.role == "assistant":
+            if len(step.content) <= params.limit:
+                return Outcome.kept("the reply is short enough", step=step.step)
+            return Outcome.broken("the reply is too long", step=step.step)
+    return Outcome.undecided("there is no reply")
+
+
+short_reply = Check("local.short_reply", Limit, _evaluate, min_level=1)
+```
+
+```yaml
+# charter.yaml
+    check: {type: local.short_reply, limit: 200}
+```
+
+The target is a `Check` (or a function returning one) whose name matches the key. `min_level` is the lowest connection level that can decide it, and `evaluate` should depend only on the trace and the parameters. A check that cannot be loaded or raises makes its promises `undecided`, with the reason shown. `vow trial run` imports the checks and rejects invalid parameters (exit 3) before it calls the agent. Plain `vow draft lint` only confirms that each `local.` type is registered; `vow draft lint --load-checks` imports them and validates the parameters. Both of the last two run your module's code.
 
 `vow draft lint` also flags an unknown check type, invalid check parameters and an unusable `schema_file`, with the line of the mistake.
 
