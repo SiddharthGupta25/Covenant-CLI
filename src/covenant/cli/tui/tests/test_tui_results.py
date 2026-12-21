@@ -104,9 +104,9 @@ def test_an_error_becomes_the_report(
 
 
 def test_build_report_refuses_a_command_without_one(tmp_path: Path) -> None:
-    assert not results.has_report(commands.THEME)
+    assert not results.has_report(commands.TRIAL_RUN)
     with pytest.raises(KeyError):
-        build_report(commands.THEME, tmp_path)
+        build_report(commands.TRIAL_RUN, tmp_path)
 
 
 @pytest.mark.parametrize("hostile", ["[red]x[/]", "a\x1b[2Jb", "bell\x07", "right\u202eleft"])

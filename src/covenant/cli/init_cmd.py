@@ -19,7 +19,8 @@ PathArg = Annotated[
 ]
 
 
-def _label(entry: PlanEntry, root: Path) -> str:
+def entry_label(entry: PlanEntry, root: Path) -> str:
+    """The path as `vow init` lists it: relative to `root`, directories ending in `/`."""
     rel = Path(entry.path).relative_to(root).as_posix()
     return f"{rel}/" if entry.kind is EntryKind.DIR else rel
 
@@ -27,11 +28,11 @@ def _label(entry: PlanEntry, root: Path) -> str:
 def build_result(entries: tuple[PlanEntry, ...], root: Path, as_table: bool) -> dict[str, Any]:
     """Shape init results: a path -> action map for tables, created/skipped lists otherwise."""
     if as_table:
-        return {_label(e, root): e.action.value for e in entries}
+        return {entry_label(e, root): e.action.value for e in entries}
     return {
         "root": str(root),
-        "created": [_label(e, root) for e in entries if e.action is Action.CREATE],
-        "skipped": [_label(e, root) for e in entries if e.action is Action.SKIP],
+        "created": [entry_label(e, root) for e in entries if e.action is Action.CREATE],
+        "skipped": [entry_label(e, root) for e in entries if e.action is Action.SKIP],
     }
 
 

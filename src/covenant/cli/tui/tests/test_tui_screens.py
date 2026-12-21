@@ -8,16 +8,15 @@ from collections.abc import Awaitable, Callable
 from pathlib import Path
 
 import pytest
-from textual.containers import VerticalScroll
 from textual.pilot import Pilot
 from textual.widgets import Input
 
-from covenant.cli.tui import screens
+from covenant.cli.tui import transcript
 from covenant.cli.tui.app import VowApp
 from covenant.cli.tui.commands import Command
 from covenant.cli.tui.results import Item, Report
-from covenant.cli.tui.screens import ResultScreen
 from covenant.cli.tui.status import HomeStatus
+from covenant.cli.tui.transcript import Transcript
 from covenant.services.init_writer import init_project
 
 _STATUS = HomeStatus(project="support-bot", level=None, note="no runs yet")
@@ -40,28 +39,27 @@ async def _run(app: VowApp, pilot: Pilot[None], command: str) -> None:
     await pilot.press(*command, "enter")
     await pilot.pause()
     await app.workers.wait_for_complete()
-    await pilot.pause()
+    await pilot.pause(0.2)  # lay the report out, then scroll to it
 
 
 @pytest.mark.parametrize(
     ("command", "expected"),
     [("/doctor", "all checks passed"), ("/lint", "no problems found")],
 )
-def test_a_command_shows_its_report_and_esc_goes_home(
+def test_a_command_shows_its_report_between_the_header_and_the_input(
     tmp_path: Path, command: str, expected: str
 ) -> None:
     init_project(tmp_path)
 
     async def scenario(app: VowApp, pilot: Pilot[None]) -> None:
         await _run(app, pilot, command)
-        scroll = app.screen.query_one("#result", VerticalScroll)
-        scroll.scroll_end(animate=False)
+        text = _screen_text(app)
+        assert expected in text
+        assert "C O V E N A N T" in text
+        for _ in range(10):
+            await pilot.press("pageup")
         await pilot.pause()
-        assert expected in _screen_text(app)
-        assert "esc home" in _screen_text(app)
-
-        await pilot.press("escape")
-        await pilot.pause()
+        assert f"❯ {command}" in _screen_text(app)
 
         box = app.query_one("#prompt", Input)
         assert (box.value, box.has_focus) == ("", True)
@@ -75,23 +73,30 @@ def test_a_long_report_scrolls_with_the_keyboard(
 ) -> None:
     items = tuple(Item(f"item-{n}", "fail", "detail", "fix") for n in range(40))
     monkeypatch.setattr(
-        screens, "build_report", lambda command, root: Report("/lint", items, "the end", True)
+        transcript, "build_report", lambda command, root: Report("/lint", items, "the end", True)
     )
 
     async def scenario(app: VowApp, pilot: Pilot[None]) -> None:
         await _run(app, pilot, "/lint")
+        assert "the end" in _screen_text(app)
+        assert "item-0" not in _screen_text(app)
+
+        for _ in range(40):
+            await pilot.press("pageup")
+        await pilot.pause()
+
         assert "item-0" in _screen_text(app)
         assert "the end" not in _screen_text(app)
+        assert "C O V E N A N T" in _screen_text(app)
 
-        await pilot.press("end")
-        await pilot.wait_for_animation()
-
-        assert "the end" in _screen_text(app)
+        await pilot.press("pagedown")
+        await pilot.pause()
+        assert "item-0" not in _screen_text(app)
 
     _drive(tmp_path, scenario)
 
 
-def test_leaving_a_running_command_drops_its_result(
+def test_cancelling_a_running_command_drops_its_result(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     release = threading.Event()
@@ -100,7 +105,7 @@ def test_leaving_a_running_command_drops_its_result(
         release.wait(timeout=10)
         return Report(command.name, (), "too late", False)
 
-    monkeypatch.setattr(screens, "build_report", slow)
+    monkeypatch.setattr(transcript, "build_report", slow)
 
     async def scenario(app: VowApp, pilot: Pilot[None]) -> None:
         try:
@@ -108,28 +113,33 @@ def test_leaving_a_running_command_drops_its_result(
             await pilot.pause()
             assert "running /lint ..." in _screen_text(app)
 
+            await pilot.press(*"/doctor", "enter")
+            await pilot.pause()
+            assert "/lint is still running." in _screen_text(app)
+
             await pilot.press("escape")
             await pilot.pause()
-            assert not isinstance(app.screen, ResultScreen)
+            assert "/lint cancelled." in _screen_text(app)
         finally:
             release.set()
         await pilot.pause(0.1)
 
-        assert not isinstance(app.screen, ResultScreen)
         assert "too late" not in _screen_text(app)
 
     _drive(tmp_path, scenario)
 
 
-def test_the_home_screen_follows_a_resize_made_on_a_result(tmp_path: Path) -> None:
+def test_earlier_output_stays_after_the_next_command(tmp_path: Path) -> None:
+    init_project(tmp_path)
+
     async def scenario(app: VowApp, pilot: Pilot[None]) -> None:
+        await pilot.resize_terminal(100, 60)
         await _run(app, pilot, "/lint")
-        await pilot.resize_terminal(120, 45)
-        await pilot.pause()
+        await _run(app, pilot, "/doctor")
 
-        await pilot.press("escape")
-        await pilot.pause()
-
-        assert not app.screen.has_class("compact")
+        text = _screen_text(app)
+        assert "no problems found" in text
+        assert "all checks passed" in text
+        assert len(app.query(Transcript)) == 1
 
     _drive(tmp_path, scenario)

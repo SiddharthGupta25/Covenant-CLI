@@ -16,7 +16,6 @@ from covenant.cli.tui.commands import Command, Rejected, complete, parse
         ("/lint", commands.LINT),
         ("/init", commands.INIT),
         ("/trial run", commands.TRIAL_RUN),
-        ("/theme", commands.THEME),
         ("  /LINT  ", commands.LINT),
         ("/trial    run", commands.TRIAL_RUN),
     ],
@@ -46,7 +45,7 @@ def test_parse_unknown_input_names_it(text: str) -> None:
         ("/i", "/init"),
         ("/tr", "/trial run"),
         ("/trial ", "/trial run"),
-        ("/th", "/theme"),
+        ("/t", "/trial run"),
         ("/doctor ", "/doctor --connect"),
         ("/DOC", "/doctor"),
         ("  /li", "/lint"),
@@ -56,7 +55,7 @@ def test_complete_extends_to_what_every_match_shares(text: str, expected: str) -
     assert complete(text) == expected
 
 
-@pytest.mark.parametrize("text", ["", "   ", "/", "/t", "/doctor", "/lint", "/x", "lint"])
+@pytest.mark.parametrize("text", ["", "   ", "/", "/doctor", "/lint", "/x", "lint"])
 def test_complete_leaves_input_it_cannot_extend(text: str) -> None:
     assert complete(text) == text
 
@@ -103,5 +102,4 @@ def test_home_screen_lists_every_command_in_order() -> None:
         "/lint",
         "/init",
         "/trial run",
-        "/theme",
     ]

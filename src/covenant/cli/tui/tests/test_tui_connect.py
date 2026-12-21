@@ -11,11 +11,11 @@ from pathlib import Path
 
 import pytest
 from textual.pilot import Pilot
+from textual.widgets import Input
 
 from covenant.cli.tui.app import VowApp
 from covenant.cli.tui.connect_run import connect_warning, resolve_trace_path, run_connect
 from covenant.cli.tui.results import Report
-from covenant.cli.tui.screens import ConfirmScreen, ResultScreen
 from covenant.cli.tui.status import HomeStatus
 from covenant.services.init_writer import init_project
 
@@ -164,7 +164,7 @@ def _drive(root: Path, scenario: Callable[[VowApp, Pilot[None]], Awaitable[None]
 async def _ask(app: VowApp, pilot: Pilot[None]) -> None:
     await pilot.press(*"/doctor --connect", "enter")
     await pilot.pause()
-    assert isinstance(app.screen, ConfirmScreen)
+    assert app.query_one("#prompt", Input).disabled
     assert "real tools" in _screen_text(app)
 
 
@@ -178,6 +178,7 @@ def test_declining_never_runs_the_agent(tmp_path: Path, answer: str) -> None:
         await pilot.press(answer)
         await pilot.pause()
         await app.workers.wait_for_complete()
+        await pilot.pause(0.2)
         assert "Not run." in _screen_text(app)
 
     _drive(root, scenario)
@@ -193,8 +194,7 @@ def test_confirming_runs_the_agent_and_shows_the_row(tmp_path: Path) -> None:
         await pilot.press("y")
         await pilot.pause()
         await app.workers.wait_for_complete()
-        await pilot.press("end")
-        await pilot.wait_for_animation()
+        await pilot.pause(0.2)  # lay the report out, then scroll to it
         assert "agent_connect" in _screen_text(app)
 
     _drive(root, scenario)
@@ -212,7 +212,7 @@ def test_leaving_stops_the_agent(tmp_path: Path) -> None:
             if (tmp_path / "pid.txt").exists():
                 break
             await pilot.pause(0.1)
-        assert isinstance(app.screen, ResultScreen)
+        assert "running /doctor --connect ..." in _screen_text(app)
         await pilot.press("escape")
         await pilot.pause(4)  # longer than the agent would need to finish
 

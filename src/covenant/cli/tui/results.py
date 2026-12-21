@@ -1,4 +1,4 @@
-"""What `/doctor` and `/lint` show: the CLI's services, as literal text. No Textual."""
+"""What `/doctor`, `/lint` and `/init` show: the CLI's services, as literal text. No Textual."""
 
 from __future__ import annotations
 
@@ -8,21 +8,24 @@ from pathlib import Path
 
 from rich.text import Text
 
+from covenant.cli.init_cmd import entry_label
 from covenant.cli.output import printable
 from covenant.cli.theme import BROKEN, KEPT, MUTED, UNDECIDED, status_glyph
-from covenant.cli.tui.commands import DOCTOR, LINT, Command
+from covenant.cli.tui.commands import DOCTOR, INIT, LINT, Command
 from covenant.core.exit_codes import ExitCode, VowError
 from covenant.core.located_error import LocatedError
 from covenant.services.doctor import exit_code_for, run_checks, to_records
 from covenant.services.doctor_checks import build_checks, vow_yaml_problem
+from covenant.services.init_plan import Action
+from covenant.services.init_writer import init_project, plan_project
 from covenant.services.lint import lint_project
 
-_STYLES = {"pass": KEPT, "warn": UNDECIDED, "fail": BROKEN}
+_STYLES = {"pass": KEPT, "warn": UNDECIDED, "fail": BROKEN, "created": KEPT, "skipped": MUTED}
 
 
 @dataclass(frozen=True)
 class Item:
-    """One row. `status` is `pass`, `warn` or `fail`, as `vow doctor` words them."""
+    """One row. `status` is the CLI's word for it, such as `pass` or `skipped`."""
 
     label: str
     status: str
@@ -67,7 +70,56 @@ def _lint(root: Path) -> Report:
     return Report(LINT.name, items, summary, not report.clean)
 
 
-_BUILDERS: Mapping[Command, Callable[[Path], Report]] = {DOCTOR: _doctor, LINT: _lint}
+def _count(number: int) -> str:
+    return f"{number} item{'s' if number != 1 else ''}"
+
+
+def _init(root: Path) -> Report:
+    entries = init_project(root)
+    items = tuple(Item(entry_label(e, root), e.action.value, "", "") for e in entries)
+    created = sum(e.action is Action.CREATE for e in entries)
+    summary = f"created {_count(created)}, skipped {len(entries) - created}"
+    return Report(INIT.name, items, summary, False)
+
+
+_BUILDERS: Mapping[Command, Callable[[Path], Report]] = {
+    DOCTOR: _doctor,
+    LINT: _lint,
+    INIT: _init,
+}
+
+
+@dataclass(frozen=True)
+class Preview:
+    """What `/init` would do. `ask` is False when there is nothing to agree to."""
+
+    report: Report
+    ask: bool
+
+
+def preview_init(root: Path) -> Preview:
+    """Plan `/init` in `root` without writing. An error becomes the report, as in `build_report`."""
+    try:
+        entries = plan_project(root).entries
+    except VowError as exc:
+        return Preview(Report(INIT.name, (), str(exc), True), False)
+    except Exception as exc:  # noqa: BLE001 - the screen must survive any failure
+        return Preview(Report(INIT.name, (), _unexpected(exc), True), False)
+    items = tuple(
+        Item(entry_label(e, root), "create" if e.action is Action.CREATE else "skip", "", "")
+        for e in entries
+    )
+    count = sum(e.action is Action.CREATE for e in entries)
+    summary = (
+        f"Create {_count(count)} in {root.resolve()}? Existing files are never overwritten."
+        if count
+        else "Nothing to create: the project is already set up."
+    )
+    return Preview(Report(INIT.name, items, summary, False), count > 0)
+
+
+def _unexpected(exc: Exception) -> str:
+    return f"unexpected error: {type(exc).__name__}: {exc}"
 
 
 def has_report(command: Command) -> bool:
@@ -87,7 +139,7 @@ def build_report(command: Command, root: Path) -> Report:
     except VowError as exc:
         return Report(command.name, (), str(exc), True)
     except Exception as exc:  # noqa: BLE001 - the screen must survive any failure
-        return Report(command.name, (), f"unexpected error: {type(exc).__name__}: {exc}", True)
+        return Report(command.name, (), _unexpected(exc), True)
 
 
 def render(report: Report) -> Text:
@@ -96,9 +148,12 @@ def render(report: Report) -> Text:
     text.append("\n\n")
     for item in report.items:
         style = _STYLES.get(item.status, "")
-        text.append(f"{status_glyph(item.status)} {item.status}  ", style=f"bold {style}")
+        badge = f"{status_glyph(item.status)} {item.status}".lstrip()
+        text.append(f"{badge}  ", style=f"bold {style}")
         text.append(printable(item.label), style="bold")
-        text.append(f"\n    {printable(item.detail)}\n")
+        text.append("\n")
+        if item.detail:
+            text.append(f"    {printable(item.detail)}\n")
         if item.fix:
             text.append(f"    fix: {printable(item.fix)}\n", style=MUTED)
     if report.items:

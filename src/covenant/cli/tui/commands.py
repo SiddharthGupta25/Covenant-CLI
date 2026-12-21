@@ -33,10 +33,9 @@ DOCTOR_CONNECT = Command("/doctor --connect", "check and run the agent")
 LINT = Command("/lint", "validate charters")
 INIT = Command("/init", "new project")
 TRIAL_RUN = Command("/trial run", "judge the agent")
-THEME = Command("/theme", "change colours")
 
 # In home screen order.
-COMMANDS: tuple[Command, ...] = (DOCTOR, DOCTOR_CONNECT, LINT, INIT, TRIAL_RUN, THEME)
+COMMANDS: tuple[Command, ...] = (DOCTOR, DOCTOR_CONNECT, LINT, INIT, TRIAL_RUN)
 
 
 # `--trace-out FILE` is the one option with a value: the rest of the line, spaces and all.
@@ -74,6 +73,14 @@ def parse(text: str) -> Command | Rejected:
         if command.name == typed.lower():
             return command
     return Rejected(f"Unknown command: {printable(typed)}")
+
+
+def suggest(text: str) -> tuple[Command, ...]:
+    """The commands that start with `text`, once it starts with `/`; otherwise none."""
+    typed = re.sub(r"\s+", " ", text.lstrip().lower())
+    if not typed.startswith("/"):
+        return ()
+    return tuple(command for command in COMMANDS if command.name.startswith(typed))
 
 
 def complete(text: str) -> str:
