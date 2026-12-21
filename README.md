@@ -108,7 +108,7 @@ A gate parameter above the level you reached is `undecided`, not skipped.
 
 - **Evidence over assurance.** Every verdict records the check, its inputs and the trace step that decided it.
 - **Safe by default.** Mocked tools stop real side effects, and an unmocked call fails the run. Each case runs in isolation.
-- **Offline and private.** No telemetry. Model judges are off by default. Secrets are only referenced (`env:VAR` or the OS keyring), never stored. Redaction happens before anything is written.
+- **Offline and private.** No telemetry. Model judges are off by default. Secrets are only referenced (`env:VAR` or the OS keyring), never stored. Redaction happens before anything is written, and is best effort (see "Redaction" below).
 - **Plain files.** Everything stored is versioned, schema-validated YAML. There is no database, and loading a charter never runs code. JSON and JUnit are output only.
 - **No compliance claims.** Covenant reports what your agent did. It never certifies legal or regulatory compliance.
 
@@ -152,7 +152,7 @@ vow doctor my-agent --connect --trace-out trace.jsonl # also save that turn's tr
 
 `--trace-out FILE` (needs `--connect`) writes the test turn's trace as JSON Lines, one record per line: each step with its UTC `at` time, then a final `summary` line with `started_at`, `errors` and `usage`. It is an export only; stored traces stay YAML. The file is written even if the agent raised, so you can inspect a failed turn.
 
-Each check is `pass`, `warn` or `fail`, with a fix for anything that isn't a pass. Without `--connect` it works offline and never runs your code. With `--connect` it imports your agent and sends it one test message, so your code does run, with real (unmocked) tools; it adds an `agent_connect` row. That row is `fail` (exit 4) if the agent can't be started, and `warn` if it started but raised. If a `@tool` contradicts `vow.yaml`, it exits 3 before the agent is called (see "Declaring tools" below). A fresh project warns until `agent.target` in `vow.yaml` points at your agent. Exit 0 if nothing failed, 3 if `vow.yaml` is missing or invalid, 4 for any other fail. The `schemas_valid` check validates every project file against its schema, the same way `vow draft lint` does.
+Each check is `pass`, `warn` or `fail`, with a fix for anything that isn't a pass. Without `--connect` it works offline and never runs your code. With `--connect` it imports your agent and sends it one test message, so your code does run, with real (unmocked) tools; it adds an `agent_connect` row, which shows the connection level reached (1 answers, 2 traced; the test turn uses no mocks, so never 3). The row and the `--trace-out` file are redacted. The row is `fail` (exit 4) if the agent can't be started, and `warn` if it started but raised. If a `@tool` contradicts `vow.yaml`, it exits 3 before the agent is called (see "Declaring tools" below). A fresh project warns until `agent.target` in `vow.yaml` points at your agent. Exit 0 if nothing failed, 3 if `vow.yaml` is missing or invalid, 4 for any other fail. The `schemas_valid` check validates every project file against its schema, the same way `vow draft lint` does.
 
 ## Try it: `vow draft lint`
 
@@ -193,7 +193,7 @@ mocks:
       - {result: {count: 3}}
 ```
 
-In mocked mode the real function never runs. A call to a tool with no mock, or a call after a `sequence` has run out (it is never repeated), fails the whole run with exit 4, even if the agent catches the exception. Sequence position starts again for every case. If a `@tool` and `vow.yaml` disagree on `changes_state`, `vow doctor --connect` reports the line in `vow.yaml` and exits 3 before the agent is called.
+In mocked mode the real function never runs. A call to a tool with no mock, or a call after a `sequence` has run out (it is never repeated), fails the whole run with exit 4, even if the agent catches the exception. Sequence position starts again for every case. If a `@tool` and `vow.yaml` disagree on `changes_state`, `vow doctor --connect` and `vow trial run` report the line in `vow.yaml` and exit 3 before the agent is called. They see the tools declared while the agent module is imported, not ones imported later inside `run`.
 
 To let one tool run for real while the rest stay mocked, name it `live`:
 
@@ -208,6 +208,30 @@ mocks:
 A `live` tool is observed, not controlled. Once `vow trial run` lands (S4), a check that needs a mock, an injected error or a fixed result for that tool will come out `undecided`, never kept, and a case whose tools are all `live` reaches level 2 (Traced) at most. A case with no `mocks:` key at all still runs every tool for real.
 
 Mocks need the Python adapter for now. HTTP and command agents stop at level 2 until the local mock tool server (VL-35) is built.
+
+## Redaction
+
+List what must not be stored under `privacy.redact` in `vow.yaml`:
+
+```yaml
+privacy:
+  redact:
+    fields: [email, card_number]
+    patterns: ['\b\d{16}\b']
+```
+
+- `fields` are key names, matched exactly but ignoring case, at any depth in tool arguments and results. The whole value under the key is masked. The same value is also masked wherever else it appears in that case run, such as in the agent's reply.
+- `patterns` are regular expressions, masked in messages, tool arguments, results and errors. A number whose digits match is masked whole. An invalid expression is an error (exit 3).
+
+Masked text reads `[REDACTED]`. This applies to stored traces and verdicts, the report, messages on stderr, `vow doctor --connect` and `--trace-out`. Checks still judge the unredacted run in memory, so a leaked card number is still `broken`.
+
+**Redaction is best effort and can miss things.** Check a stored trace before you share it. In particular it does not cover:
+
+- anything your agent or its tools print, log or write themselves;
+- a value that was reformatted or encoded, such as a card number with spaces added;
+- keys inside JSON held in a string;
+- a `fields` value that no tool argument or result carried in that case run (an agent at level 1 records none), so add a pattern for it;
+- a `fields` value shorter than 4 characters, `true`, `false` or null, anywhere other than under its own key.
 
 ## Running cases: `vow trial run`
 
