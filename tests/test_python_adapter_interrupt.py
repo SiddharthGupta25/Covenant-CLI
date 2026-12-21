@@ -14,9 +14,11 @@ import time
 from pathlib import Path
 
 def run(message):
-    Path("started").touch()
+    # Absolute paths: the abandoned thread outlives the switch back to the caller's folder.
+    here = Path(__file__).parent
+    (here / "started").touch()
     time.sleep(5)
-    Path("finished").touch()
+    (here / "finished").touch()
     return "done"
 """
 
