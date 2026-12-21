@@ -311,3 +311,13 @@ def test_explain_promise_no_vow_yaml_raises_usage_error(project: Path) -> None:
 
     with pytest.raises(UsageError, match="No vow.yaml"):
         explain_promise(project, PROMISE)
+
+
+def test_explain_promise_gives_each_case_run_its_rerun_command(project: Path) -> None:
+    _store(project, OLD, {"a": B, "b--1": B})
+
+    explanation = explain_promise(project, PROMISE)
+
+    first, row = (c.rerun for c in explanation.case_runs)
+    assert first.command.endswith("--case a") and not first.every_row
+    assert row.command.endswith("--case b") and row.every_row

@@ -21,6 +21,7 @@ from covenant.core.verdict import VerdictStatus
 from covenant.core.verdicts_file import RecordedVerdict
 from covenant.core.yaml_loader import load_yaml_file
 from covenant.services.explain_evidence import Evidence, gather_evidence
+from covenant.services.explain_rerun import Rerun, rerun_command
 from covenant.services.explain_runs import StoredRun, find_run, list_run_ids, load_run
 from covenant.services.lint import CHARTER_FILE, SUPPORTED_VERSIONS, VOW_FILE
 from covenant.services.settings import resolve_settings
@@ -47,6 +48,7 @@ class ExplainedRun:
     connection_level: int
     verdict: RecordedVerdict
     evidence: Evidence
+    rerun: Rerun
 
 
 @dataclass(frozen=True)
@@ -129,14 +131,17 @@ def _select(found: Sequence[_Judged]) -> tuple[VerdictStatus, tuple[_Judged, ...
     raise ValueError("found must not be empty")
 
 
-def _explain_run(run: StoredRun, judged: _Judged, context_steps: int) -> ExplainedRun:
+def _explain_run(
+    project_dir: Path, run: StoredRun, judged: _Judged, context_steps: int
+) -> ExplainedRun:
     path = run.directory / f"{judged.case_run}.yaml"
     trace = load_trace(path)
     try:
         evidence = gather_evidence(trace, judged.verdict, context_steps)
     except ValueError as error:
         raise UsageError(f"{path} does not match its verdicts file: {error}") from error
-    return ExplainedRun(judged.case_run, judged.connection_level, judged.verdict, evidence)
+    rerun = rerun_command(project_dir, judged.case_run)
+    return ExplainedRun(judged.case_run, judged.connection_level, judged.verdict, evidence, rerun)
 
 
 def explain_promise(
@@ -170,7 +175,9 @@ def explain_promise(
         found = _verdicts_on(files, promise_id)
         if found:
             status, chosen = _select(found)
-            case_runs = tuple(_explain_run(run, judged, steps_before) for judged in chosen)
+            case_runs = tuple(
+                _explain_run(project_dir, run, judged, steps_before) for judged in chosen
+            )
             return Explanation(promise, run, status, case_runs, fell_back=run != first)
     if case_id is not None and not case_seen:
         where = f"run {first.run_id}" if run_id is not None else "any stored run"
