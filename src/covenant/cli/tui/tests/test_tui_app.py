@@ -132,7 +132,7 @@ def test_tab_completes_and_keeps_the_focus(keys: tuple[str, ...], expected: str)
         ("/nope", "Unknown command: /nope"),
         ("[red]x[/]", "Unknown command: [red]x[/]"),
         ("/a\x1b[2J", "Unknown command: /a\\x1b[2J"),
-        ("/lint", "/lint is not built yet."),
+        ("/init", "/init is not built yet."),
         ("/trial run", "/trial run is not built yet."),
     ],
 )

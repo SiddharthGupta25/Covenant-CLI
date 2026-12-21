@@ -5,6 +5,8 @@ Import this module only after checking that Textual is installed.
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from rich.text import Text
 from textual.app import App, ComposeResult
 from textual.binding import Binding
@@ -15,6 +17,8 @@ from textual.widgets import Input, Static
 
 from covenant.cli.tui import art
 from covenant.cli.tui.commands import Rejected, complete, parse
+from covenant.cli.tui.results import has_report
+from covenant.cli.tui.screens import ResultScreen
 from covenant.cli.tui.status import HomeStatus
 
 # Below FULL_HEIGHT the shield is drawn at half height; below SMALL_HEIGHT it is hidden.
@@ -36,6 +40,7 @@ Screen {{ background: {art.BACKGROUND}; color: {art.FOREGROUND}; }}
 #hint {{ color: {art.MUTED}; margin-top: 1; height: 1; }}
 #status, #keys {{ height: 1; padding: 0 1; }}
 #keys {{ margin-top: 1; }}
+#result {{ height: 1fr; padding: 0 1; }}
 .compact #logo {{ display: none; }}
 .compact #small-logo {{ display: block; }}
 .tiny #small-logo {{ display: none; }}
@@ -56,16 +61,19 @@ class CommandInput(Input):
 
 
 class VowApp(App[None]):
-    """The home screen. Commands are recognised but not run yet."""
+    """The home screen. `/doctor` and `/lint` run; the rest are only recognised."""
 
     TITLE = "covenant"
     CSS = _CSS
     ENABLE_COMMAND_PALETTE = False
     BINDINGS = [Binding("ctrl+c", "quit", "quit", priority=True)]
 
-    def __init__(self, status: HomeStatus, *, no_color: bool = False) -> None:
+    def __init__(
+        self, status: HomeStatus, *, root: Path = Path("."), no_color: bool = False
+    ) -> None:
         super().__init__()
         self._status = status
+        self._root = root
         # Textual already honours `NO_COLOR`; this covers `--no-color`.
         if no_color and not self.no_color:
             self.no_color = True
@@ -98,13 +106,20 @@ class VowApp(App[None]):
         parsed = parse(event.value)
         if isinstance(parsed, Rejected):
             self._say(parsed.message)
+        elif has_report(parsed):
+            self.push_screen(ResultScreen(parsed, self._root), self._clear_input)
         else:
             self._say(f"{parsed.name} is not built yet.")
 
+    def _clear_input(self, result: None) -> None:
+        self.screen_stack[0].query_one(CommandInput).value = ""
+
     def _say(self, message: str) -> None:
         """Show `message` where the hint is, literally: it can contain typed text."""
-        self.query_one("#hint", Static).update(Text(message))
+        self.screen_stack[0].query_one("#hint", Static).update(Text(message))
 
     def on_resize(self, event: Resize) -> None:
-        self.screen.set_class(event.size.height < FULL_HEIGHT, "compact")
-        self.screen.set_class(event.size.height < SMALL_HEIGHT, "tiny")
+        # The home screen, which may be under a result screen.
+        home = self.screen_stack[0]
+        home.set_class(event.size.height < FULL_HEIGHT, "compact")
+        home.set_class(event.size.height < SMALL_HEIGHT, "tiny")

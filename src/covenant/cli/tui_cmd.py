@@ -50,7 +50,7 @@ def tui_command(
     if not _has_terminal():
         raise UsageError("`vow tui` needs an interactive terminal.")
 
-    app = VowApp(load_home_status(path), no_color=settings.color_disabled)
+    app = VowApp(load_home_status(path), root=path, no_color=settings.color_disabled)
     app.run()
     if app.return_code:
         raise VerdictExit(ExitCode.ENVIRONMENT_FAILURE, "the TUI stopped with an error")
