@@ -259,25 +259,15 @@ checks:
 ```
 
 ```python
-# checks.py
-from covenant.core.checks.base import Check, CheckContext, CheckParams, Outcome
-from covenant.core.trace import MessageStep
+# checks.py, in the project folder
+from covenant import broken, check
 
 
-class Limit(CheckParams):
-    limit: int
-
-
-def _evaluate(context: CheckContext, params: Limit) -> Outcome:
-    for step in reversed(context.trace.steps):
-        if isinstance(step, MessageStep) and step.role == "assistant":
-            if len(step.content) <= params.limit:
-                return Outcome.kept("the reply is short enough", step=step.step)
-            return Outcome.broken("the reply is too long", step=step.step)
-    return Outcome.undecided("there is no reply")
-
-
-short_reply = Check("local.short_reply", Limit, _evaluate, min_level=1)
+@check
+def short_reply(reply: str, limit: int):
+    if len(reply) <= limit:
+        return True
+    return broken(f"reply is {len(reply)} characters, limit is {limit}")
 ```
 
 ```yaml
@@ -285,7 +275,25 @@ short_reply = Check("local.short_reply", Limit, _evaluate, min_level=1)
     check: {type: local.short_reply, limit: 200}
 ```
 
-The target is a `Check` (or a function returning one) whose name matches the key. `min_level` is the lowest connection level that can decide it, and `evaluate` should depend only on the trace and the parameters. A check that cannot be loaded or raises makes its promises `undecided`, with the reason shown. `vow trial run` imports the checks and rejects invalid parameters (exit 3) before it calls the agent. Plain `vow draft lint` only confirms that each `local.` type is registered; `vow draft lint --load-checks` imports them and validates the parameters. Both of the last two run your module's code.
+**The function.** Its first argument is `reply` (the agent's last reply, as text) or `trace` (the whole run). The other arguments are the parameters the charter gives, checked against their types; a default makes one optional. The name is `local.` plus the function name, so it must match the key in `vow.yaml`.
+
+**The result.** Return `True` (kept), `False` (broken) or `None` (undecided), or `kept("why")`, `broken("why")` or `undecided("why")` to write the message yourself. Anything else is `undecided`. Do not copy reply text or tool arguments into messages: stored verdicts are redacted, but redaction can miss things. A `reply` check records the reply's step as the deciding step and is `undecided` when there is no reply. In a `trace` check, pass it yourself:
+
+```python
+from covenant import ToolCallStep, Trace, broken, check
+
+
+@check
+def no_refunds(trace: Trace):
+    for step in trace.steps:
+        if isinstance(step, ToolCallStep) and step.tool == "refund":
+            return broken("a refund was issued", step=step.step)
+    return True
+```
+
+**Connection level.** A `reply` check needs level 1. A `trace` check needs level 2, so that an agent which records no tool calls cannot look as if it never made one. Change it with `@check(min_level=1)`.
+
+For full control, the target may instead be a `Check` you build from `covenant.core.checks.base` (or a function returning one). Checks should depend only on the trace and the parameters. A check that cannot be loaded or raises makes its promises `undecided`, with the reason shown. `vow trial run` imports the checks and rejects invalid parameters (exit 3) before it calls the agent. Plain `vow draft lint` only confirms that each `local.` type is registered; `vow draft lint --load-checks` imports them and validates the parameters. Both of the last two run your module's code.
 
 `vow draft lint` also flags an unknown check type, invalid check parameters and an unusable `schema_file`, with the line of the mistake.
 
