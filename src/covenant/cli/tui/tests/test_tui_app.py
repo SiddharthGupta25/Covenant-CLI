@@ -8,6 +8,7 @@ import pytest
 from textual.filter import Monochrome
 from textual.widgets import Input, Static
 
+from covenant.cli.tui import art
 from covenant.cli.tui.app import VowApp
 from covenant.cli.tui.status import HomeStatus
 
@@ -56,10 +57,16 @@ def test_home_screen_shows_every_part_of_the_design() -> None:
     assert "vow connect" not in text
 
 
-def test_home_screen_at_80x24_drops_the_shield_and_keeps_the_rest() -> None:
-    text = _render(VowApp(_STATUS), (80, 24))
+@pytest.mark.parametrize(
+    ("height", "logo"),
+    [(29, art.LOGO), (28, art.SMALL_LOGO), (24, art.SMALL_LOGO), (23, art.SMALL_LOGO), (22, "")],
+)
+def test_home_screen_fits_the_shield_to_the_terminal_height(height: int, logo: str) -> None:
+    text = _render(VowApp(_STATUS), (80, height))
 
-    assert "██" not in text
+    for row in logo.split("\n"):
+        assert row.strip() in text
+    assert ("▀" in text or "█" in text) is bool(logo)
     for expected in ("C O V E N A N T", "/theme", "never a pass", "L2 traced", "ctrl+c quit"):
         assert expected in text
 

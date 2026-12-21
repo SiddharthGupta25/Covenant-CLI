@@ -388,7 +388,7 @@ uv sync --extra tui
 uv run vow tui [PATH]
 ```
 
-Opens a full-screen home screen for the project in `PATH` (the current folder by default). The status bar shows the folder name and the connection level of the latest stored run (the lowest of its cases); it never calls the agent. **Commands cannot be run from this screen yet**: the input box is inactive and Ctrl-C quits. Under 34 rows the logo is hidden. `--no-color` and `NO_COLOR` give a monochrome screen. Exit 3 without the `tui` extra, without an interactive terminal, or with `--output json|yaml`.
+Opens a full-screen home screen for the project in `PATH` (the current folder by default). The status bar shows the folder name and the connection level of the latest stored run (the lowest of its cases); it never calls the agent. **Commands cannot be run from this screen yet**: the input box is inactive and Ctrl-C quits. Under 29 rows the logo is drawn at half height, and under 23 it is hidden. `--no-color` and `NO_COLOR` give a monochrome screen. Exit 3 without the `tui` extra, without an interactive terminal, or with `--output json|yaml`.
 
 ## Roadmap
 

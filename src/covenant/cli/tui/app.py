@@ -15,15 +15,17 @@ from textual.widgets import Input, Static
 from covenant.cli.tui import art
 from covenant.cli.tui.status import HomeStatus
 
-# Below this height the shield is hidden, so the rest fits an 80x24 terminal.
-FULL_HEIGHT = 34
+# Below FULL_HEIGHT the shield is drawn at half height; below SMALL_HEIGHT it is hidden.
+FULL_HEIGHT = 29
+SMALL_HEIGHT = 23
 
 _CSS = f"""
 Screen {{ background: {art.BACKGROUND}; color: {art.FOREGROUND}; }}
 #home {{ height: 1fr; align: center middle; }}
 #home Center {{ height: auto; }}
 #home Static {{ width: auto; }}
-#logo {{ color: {art.ACCENT}; margin-bottom: 1; }}
+#logo, #small-logo {{ color: {art.ACCENT}; margin-bottom: 1; }}
+#small-logo {{ display: none; }}
 #title {{ margin-bottom: 1; }}
 #prompt {{
     width: 64; max-width: 90%; height: 3; margin-bottom: 1;
@@ -33,6 +35,8 @@ Screen {{ background: {art.BACKGROUND}; color: {art.FOREGROUND}; }}
 #status, #keys {{ height: 1; padding: 0 1; }}
 #keys {{ margin-top: 1; }}
 .compact #logo {{ display: none; }}
+.compact #small-logo {{ display: block; }}
+.tiny #small-logo {{ display: none; }}
 .compact #keys {{ margin-top: 0; }}
 """
 
@@ -56,6 +60,7 @@ class VowApp(App[None]):
     def compose(self) -> ComposeResult:
         with Vertical(id="home"):
             yield Center(Static(art.LOGO, id="logo"))
+            yield Center(Static(art.SMALL_LOGO, id="small-logo"))
             yield Center(Static(art.title(), id="title"))
             yield Center(Input(placeholder=art.PROMPT, id="prompt", disabled=True))
             yield Center(Static(art.command_list(), id="commands"))
@@ -71,3 +76,4 @@ class VowApp(App[None]):
 
     def on_resize(self, event: Resize) -> None:
         self.screen.set_class(event.size.height < FULL_HEIGHT, "compact")
+        self.screen.set_class(event.size.height < SMALL_HEIGHT, "tiny")
