@@ -151,6 +151,16 @@ def test_init_project_partial_directory_creates_only_missing(tmp_path: Path) -> 
     assert (tmp_path / "vow.yaml").read_text(encoding="utf-8") == "mine"
 
 
+def test_init_project_file_where_a_folder_is_needed_writes_nothing(tmp_path: Path) -> None:
+    (tmp_path / "cases").write_text("mine", encoding="utf-8")
+
+    with pytest.raises(EnvironmentFailure, match="cases is not a directory"):
+        init_project(tmp_path)
+
+    assert [path.name for path in tmp_path.iterdir()] == ["cases"]
+    assert (tmp_path / "cases").read_text(encoding="utf-8") == "mine"
+
+
 def test_existing_paths_dangling_symlink_counts_as_existing(tmp_path: Path) -> None:
     try:
         (tmp_path / "vow.yaml").symlink_to(tmp_path / "nowhere")
