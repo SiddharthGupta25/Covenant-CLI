@@ -18,9 +18,19 @@ PathArg = Annotated[
 ]
 
 
+LoadChecksOpt = Annotated[
+    bool,
+    typer.Option(
+        "--load-checks",
+        help="Import the project's own checks (runs their code) and validate their parameters.",
+    ),
+]
+
+
 def lint_command(
     ctx: typer.Context,
     path: PathArg = Path("."),
+    load_checks: LoadChecksOpt = False,
     output: OutputOpt = None,
     quiet: QuietOpt = False,
     verbose: VerboseOpt = False,
@@ -32,7 +42,7 @@ def lint_command(
         raise UsageError(f"{path} is not a directory")
     printer.info(f"linting {path}")
 
-    report = lint_project(path)
+    report = lint_project(path, load_checks=load_checks)
     printer.findings(report.to_records())
     for warning in report.warnings:
         printer.warning(warning.render())

@@ -23,6 +23,7 @@ from covenant.core.checks.builtin import builtin_registry
 from covenant.core.exit_codes import ExitCode, UsageError
 from covenant.core.gate_eval import GateResult, PromiseOutcome, evaluate_gate
 from covenant.core.gate_schema import Gate
+from covenant.core.located_error import ConfigError
 from covenant.core.project_schema import ProjectConfig
 from covenant.core.redaction import Redactor
 from covenant.core.run_manifest import RunManifest
@@ -30,11 +31,16 @@ from covenant.core.trace import Usage
 from covenant.core.validation import validate_model
 from covenant.core.verdict import Verdict, VerdictStatus
 from covenant.core.verdicts_file import VerdictsFile
-from covenant.core.yaml_loader import load_yaml_file
+from covenant.core.yaml_loader import LoadedYaml, load_yaml_file
 from covenant.services.check_files import resolve_schema_files
 from covenant.services.check_plugins import load_registry
 from covenant.services.declarations import declaration_check
 from covenant.services.lint import CHARTER_FILE, GATE_FILE, SUPPORTED_VERSIONS
+from covenant.services.project_checks import (
+    ProjectCheckFailure,
+    add_project_checks,
+    param_errors,
+)
 from covenant.services.trial_expand import CaseRun, expand_case
 from covenant.services.trial_run import CaseResult, TrialReport, case_mocks, run_cases
 from covenant.services.trial_select import CaseSelector, load_cases, select_cases
@@ -231,6 +237,10 @@ class TrialPlan:
     """The `privacy.redact` rules from `vow.yaml`."""
     check_tools: ToolCheck | None = None
     """Rejects a `@tool` that contradicts `vow.yaml` before the agent is called."""
+    project_checks: dict[str, str] = field(default_factory=dict)
+    """`checks:` from `vow.yaml`; `load_project_checks` imports them."""
+    charter_source: LoadedYaml | None = None
+    """`charter.yaml` with its positions, to locate a bad check parameter."""
 
     @property
     def live_cases(self) -> tuple[str, ...]:
@@ -256,9 +266,9 @@ def plan_trial(root: Path, selector: CaseSelector) -> TrialPlan:
     charter_path = root / CHARTER_FILE
     if not charter_path.is_file():
         raise UsageError(f"No {CHARTER_FILE} in {root}. Run `vow init` first.")
+    charter_source = load_yaml_file(charter_path, CHARTER_FILE)
     charter = resolve_schema_files(
-        validate_model(load_yaml_file(charter_path, CHARTER_FILE), Charter, SUPPORTED_VERSIONS),
-        root,
+        validate_model(charter_source, Charter, SUPPORTED_VERSIONS), root
     )
     gate_path = root / GATE_FILE
     gate = (
@@ -278,7 +288,32 @@ def plan_trial(root: Path, selector: CaseSelector) -> TrialPlan:
         gate=gate,
         redactor=Redactor(config.privacy.redact.fields, config.privacy.redact.patterns),
         check_tools=declaration_check(loaded, config),
+        project_checks=config.checks,
+        charter_source=charter_source,
     )
+
+
+def load_project_checks(
+    plan: TrialPlan, registry: CheckRegistry
+) -> tuple[ProjectCheckFailure, ...]:
+    """Import the plan's project checks into `registry` and validate their parameters.
+
+    Call it before `execute_trial`, so a mistake stops the run before the agent
+    is called. Returns the checks that did not load (their promises will be
+    `undecided`). Raises `ConfigError` (exit 3), located in `charter.yaml`, for
+    invalid parameters.
+    """
+    failures = add_project_checks(registry, plan.project_checks, plan.root)
+    errors = []
+    for index, promise in enumerate(plan.charter.promises):
+        check = registry.get(promise.check.type)
+        if check is None or promise.check.type not in plan.project_checks:
+            continue
+        assert plan.charter_source is not None  # set together with project_checks
+        errors.extend(param_errors(plan.charter_source, index, promise.check, check))
+    if errors:
+        raise ConfigError(errors)
+    return failures
 
 
 def _require_known_promises(runs: tuple[CaseRun, ...], charter: Charter) -> None:
@@ -451,4 +486,7 @@ def execute_trial(
 
 def run_trial(root: Path, selector: CaseSelector, now: datetime) -> TrialSummary:
     """Plan and execute in one step, with no confirmation (callers that ask do it between)."""
-    return execute_trial(plan_trial(root, selector), now, load_registry().registry)
+    plan = plan_trial(root, selector)
+    registry = load_registry().registry
+    load_project_checks(plan, registry)
+    return execute_trial(plan, now, registry)

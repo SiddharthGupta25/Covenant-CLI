@@ -61,9 +61,12 @@ def evaluate_promise(
             for e in error.errors()
         )
         return no_decision(f"Invalid parameters for check '{check.name}': {problems}")
+    except Exception as error:  # noqa: BLE001 - a check's own validator may raise anything
+        return no_decision(f"Check '{check.name}' failed: {type(error).__name__}: {error}")
 
-    inputs = params.model_dump(mode="json", by_alias=True)
+    inputs = raw
     try:
+        inputs = params.model_dump(mode="json", by_alias=True)
         outcome = check.evaluate(CheckContext(trace=trace, level=level), params)
         return Verdict(
             promise=promise.id,

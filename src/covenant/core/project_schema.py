@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 from typing import Annotated, Literal, Self
 
-from pydantic import AfterValidator, Field, model_validator
+from pydantic import AfterValidator, Field, StringConstraints, model_validator
 from pydantic_core import PydanticCustomError
 
 from covenant.core.schema_base import CovenantModel
@@ -17,6 +17,11 @@ from covenant.core.secrets import SecretRef
 from covenant.core.tool_schema import ToolDeclaration
 
 _PYTHON_TARGET = re.compile(r"[A-Za-z_][\w.]*:[A-Za-z_]\w*")
+
+
+# A project's own check: `local.` keeps it apart from built-in and plugin names.
+CheckName = Annotated[str, StringConstraints(pattern=r"^local\.[A-Za-z0-9_][A-Za-z0-9_.-]*$")]
+CheckTarget = Annotated[str, StringConstraints(pattern=r"^[A-Za-z_][\w.]*:[A-Za-z_]\w*$")]
 
 
 class AgentConfig(CovenantModel):
@@ -106,3 +111,5 @@ class ProjectConfig(CovenantModel):
     privacy: Privacy = Field(default_factory=Privacy)
     judge: JudgeConfig = Field(default_factory=JudgeConfig)
     plugins: list[str] = Field(default_factory=list)
+    checks: dict[CheckName, CheckTarget] = Field(default_factory=dict)
+    """The project's own checks, `local.<name>: module:function` (VL-16)."""

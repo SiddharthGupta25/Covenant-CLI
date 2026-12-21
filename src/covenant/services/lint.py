@@ -1,19 +1,19 @@
 """Lint a project: validate every YAML file, then check references across files (VL-07, VL-22).
 
-Reads files only. It makes no network calls and never imports or runs project
-code: YAML is loaded by the safe loader and `for_each` files are only checked
-for existence.
+Reads files only. It makes no network calls and, unless `load_checks` is asked
+for, never imports or runs project code: YAML is loaded by the safe loader and
+`for_each` files are only checked for existence.
 """
 
 from __future__ import annotations
 
 import difflib
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Generic, TypeVar
 
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel
 
 from covenant.core.case_schema import LIVE, Case
 from covenant.core.charter_schema import Charter
@@ -31,12 +31,14 @@ from covenant.services.check_files import (
     schema_file_reference,
 )
 from covenant.services.check_plugins import load_registry
+from covenant.services.project_checks import add_project_checks, param_errors
 
 SUPPORTED_VERSIONS = frozenset({1})
 VOW_FILE = "vow.yaml"
 CHARTER_FILE = "charter.yaml"
 GATE_FILE = "gate.yaml"
 CASES_DIR = "cases"
+LOCAL_PREFIX = "local."
 
 ModelT = TypeVar("ModelT", bound=BaseModel)
 
@@ -154,7 +156,10 @@ def _live_state_changing(case: Loaded[Case], project: ProjectConfig) -> list[Loc
 
 
 def _bad_checks(
-    charter: Loaded[Charter], root: Path, registry: CheckRegistry
+    charter: Loaded[Charter],
+    root: Path,
+    registry: CheckRegistry,
+    unjudged: Callable[[str], bool],
 ) -> list[LocatedError]:
     """Flag promises whose check type is unknown, whose parameters are invalid or whose file is bad.
 
@@ -167,20 +172,12 @@ def _bad_checks(
         where = ("promises", index, "check")
         check = registry.get(spec.type)
         if check is None:
-            found.append(_unknown_check(charter, where, spec.type, registry))
+            if not unjudged(spec.type):
+                found.append(_unknown_check(charter, where, spec.type, registry))
             continue
-        try:
-            check.params_model.model_validate(spec.params)
-        except ValidationError as error:
-            for detail in error.errors():
-                path = (*where, *(part for part in detail["loc"] if part != "__root__"))
-                found.append(
-                    charter.source.error(
-                        path,
-                        f"invalid parameter for check `{spec.type}`: {detail['msg']}",
-                        f"See the parameters of `{spec.type}` in the docs.",
-                    )
-                )
+        errors = param_errors(charter.source, index, spec, check)
+        if errors:
+            found.extend(errors)
             continue
         reference = schema_file_reference(spec)
         if reference is not None:
@@ -196,6 +193,12 @@ def _bad_checks(
 def _unknown_check(
     charter: Loaded[Charter], where: tuple[str | int, ...], name: str, registry: CheckRegistry
 ) -> LocatedError:
+    if name.startswith(LOCAL_PREFIX):
+        return charter.source.error(
+            (*where, "type"),
+            f"project check `{name}` is not registered",
+            f"Add `{name}: module:function` under `checks` in {VOW_FILE}.",
+        )
     reason = registry.unavailable_reason(name)
     if reason is not None:
         return charter.source.error(
@@ -253,8 +256,26 @@ def _empty_gate_rules(gate: Loaded[Gate], charter: Loaded[Charter]) -> list[Loca
     return found
 
 
+def _load_project_checks(
+    project: Loaded[ProjectConfig], root: Path, registry: CheckRegistry
+) -> list[LocatedError]:
+    """Import the project's checks into `registry`, flagging each one that fails."""
+    return [
+        project.source.error(
+            ("checks", failure.name),
+            str(failure),
+            "Fix the module or the `module:function` target.",
+        )
+        for failure in add_project_checks(registry, project.model.checks, root)
+    ]
+
+
 def lint_project(
-    root: Path, *, require_core_files: bool = True, registry: CheckRegistry | None = None
+    root: Path,
+    *,
+    require_core_files: bool = True,
+    registry: CheckRegistry | None = None,
+    load_checks: bool = False,
 ) -> LintReport:
     """Validate the project in `root` and check references between its files.
 
@@ -263,6 +284,10 @@ def lint_project(
     cross-file check runs only when both files it compares are valid, so one
     mistake is not reported twice. `registry` holds the known check types (the
     built-in checks plus installed plugins by default).
+
+    `load_checks` imports the project's own checks (running their module code)
+    and validates their parameters. Without it a `local.` type only has to be
+    registered in `vow.yaml`.
     """
     problems: list[LocatedError] = []
     warnings: list[LocatedError] = []
@@ -275,7 +300,17 @@ def lint_project(
 
     if charter is not None:
         known_checks = registry if registry is not None else load_registry().registry
-        problems.extend(_bad_checks(charter, root, known_checks))
+        if load_checks and project is not None:
+            problems.extend(_load_project_checks(project, root, known_checks))
+
+        def unjudged(name: str) -> bool:
+            """A project check that cannot be judged here, or is already reported."""
+            if not name.startswith(LOCAL_PREFIX):
+                return False
+            # With an unreadable vow.yaml, what is registered is unknown.
+            return project is None or name in project.model.checks
+
+        problems.extend(_bad_checks(charter, root, known_checks, unjudged))
     promise_ids = {p.id for p in charter.model.promises} if charter else None
     tools = set(project.model.tools) if project else None
     for name in _case_files(root):

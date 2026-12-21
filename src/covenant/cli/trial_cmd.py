@@ -22,6 +22,7 @@ from covenant.services.trial import (
     TrialPlan,
     TrialSummary,
     execute_trial,
+    load_project_checks,
     plan_trial,
 )
 from covenant.services.trial_report import build_report, entry_records, full_data, totals_lines
@@ -100,12 +101,14 @@ def run_command(
     printer.info(f"running cases in {path}")
 
     plan = plan_trial(path, selector)
-    if plan.live_cases:
-        _confirm_real_tools(plan, yes, printer)
-
     loaded = load_registry()
     for failure in loaded.failures:
         printer.warning(str(failure))
+    # Before the consent question: a bad parameter stops the run without asking.
+    for broken in load_project_checks(plan, loaded.registry):
+        printer.warning(plan.redactor.text(str(broken)))
+    if plan.live_cases:
+        _confirm_real_tools(plan, yes, printer)
     summary = execute_trial(plan, datetime.now(UTC), loaded.registry)
 
     if printer.settings.output is OutputFormat.TABLE:

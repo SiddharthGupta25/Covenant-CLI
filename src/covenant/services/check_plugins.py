@@ -73,6 +73,8 @@ def _add_plugin(registry: CheckRegistry, entry: PluginEntryPoint) -> str | None:
     name = entry.name
     if registry.get(name) is not None:
         return "the name is reserved or already registered"
+    if name.startswith("local."):
+        return "names starting with 'local.' are reserved for a project's own checks"
     if "." not in name or name.startswith(".") or name.endswith("."):
         return "plugin check names must be namespaced, like 'acme.foo'"
     try:
