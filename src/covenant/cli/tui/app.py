@@ -16,8 +16,8 @@ from covenant.cli.tui import art
 from covenant.cli.tui.status import HomeStatus
 
 # Below FULL_HEIGHT the shield is drawn at half height; below SMALL_HEIGHT it is hidden.
-FULL_HEIGHT = 29
-SMALL_HEIGHT = 23
+FULL_HEIGHT = 30
+SMALL_HEIGHT = 24
 
 _CSS = f"""
 Screen {{ background: {art.BACKGROUND}; color: {art.FOREGROUND}; }}

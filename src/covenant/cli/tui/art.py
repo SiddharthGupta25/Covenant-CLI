@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from rich.text import Text
 
+from covenant.cli.tui.commands import COMMANDS
+
 BACKGROUND = "#0f1117"
 ACCENT = "#f2b84b"
 FOREGROUND = "#e8e8f0"
@@ -47,14 +49,6 @@ MOTTO = "promises, kept."
 HINT = "undecided is never a pass."
 PROMPT = "❯"
 
-COMMANDS: tuple[tuple[str, str], ...] = (
-    ("/doctor", "check this machine"),
-    ("/lint", "validate charters"),
-    ("/init", "new project"),
-    ("/trial run", "judge the agent"),
-    ("/theme", "change colours"),
-)
-
 
 def title() -> Text:
     """The spaced wordmark over the motto."""
@@ -63,12 +57,12 @@ def title() -> Text:
 
 def command_list() -> Text:
     """The commands in two aligned columns."""
-    width = max(len(name) for name, _ in COMMANDS) + 4
+    width = max(len(command.name) for command in COMMANDS) + 4
     text = Text()
-    for index, (name, description) in enumerate(COMMANDS):
+    for index, command in enumerate(COMMANDS):
         newline = "\n" if index else ""
-        text.append(f"{newline}{name:<{width}}", style=f"bold {ACCENT}")
-        text.append(description, style=MUTED)
+        text.append(f"{newline}{command.name:<{width}}", style=f"bold {ACCENT}")
+        text.append(command.description, style=MUTED)
     return text
 
 

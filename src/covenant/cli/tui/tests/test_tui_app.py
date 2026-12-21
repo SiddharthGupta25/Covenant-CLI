@@ -43,6 +43,7 @@ def test_home_screen_shows_every_part_of_the_design() -> None:
         "C O V E N A N T",
         "promises, kept.",
         "/doctor",
+        "/doctor --connect",
         "/lint",
         "/init",
         "/trial run",
@@ -59,7 +60,7 @@ def test_home_screen_shows_every_part_of_the_design() -> None:
 
 @pytest.mark.parametrize(
     ("height", "logo"),
-    [(29, art.LOGO), (28, art.SMALL_LOGO), (24, art.SMALL_LOGO), (23, art.SMALL_LOGO), (22, "")],
+    [(30, art.LOGO), (29, art.SMALL_LOGO), (24, art.SMALL_LOGO), (23, "")],
 )
 def test_home_screen_fits_the_shield_to_the_terminal_height(height: int, logo: str) -> None:
     text = _render(VowApp(_STATUS), (80, height))
