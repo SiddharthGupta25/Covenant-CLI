@@ -168,7 +168,7 @@ cases/search.yaml:3 [tests[1]]: unknown promise `no-card-in-repl` (not in charte
   fix: Did you mean `no-card-in-reply`?
 ```
 
-It reads files only: no network calls, and none of your code is imported or run. Exit 0 when clean, 3 on any error. A fresh `vow init` project lints clean.
+It reads files only: no network calls, and none of your code is imported or run unless you pass `--load-checks` (see "Your own checks" below). Exit 0 when clean, 3 on any error. A fresh `vow init` project lints clean.
 
 ## Declaring tools: `@tool` and mocks
 
@@ -248,6 +248,52 @@ Built-in checks: `equals`, `contains`, `matches`, `not_matches`, `json_schema`, 
 `json_schema` takes the schema inline (`schema:`) or as a file inside the project (`schema_file: schemas/reply.json`); give exactly one.
 
 Third-party checks load from the `covenant.checks` entry-point group. The entry point's name is the check's name and must be namespaced (`acme.foo`), because built-in names are reserved; its target is a `Check` (or a function returning one). A plugin that fails to load is reported on stderr and its promises come out `undecided`.
+
+#### Your own checks
+
+A rule that belongs to one project can live in that project. Register it under `checks:` in `vow.yaml`; the name must start with `local.`:
+
+```yaml
+checks:
+  local.short_reply: checks:short_reply    # module:function, from the project folder
+```
+
+```python
+# checks.py, in the project folder
+from covenant import broken, check
+
+
+@check
+def short_reply(reply: str, limit: int):
+    if len(reply) <= limit:
+        return True
+    return broken(f"reply is {len(reply)} characters, limit is {limit}")
+```
+
+```yaml
+# charter.yaml
+    check: {type: local.short_reply, limit: 200}
+```
+
+**The function.** Its first argument is `reply` (the agent's last reply, as text) or `trace` (the whole run). The other arguments are the parameters the charter gives, checked against their types; a default makes one optional. The name is `local.` plus the function name, so it must match the key in `vow.yaml`.
+
+**The result.** Return `True` (kept), `False` (broken) or `None` (undecided), or `kept("why")`, `broken("why")` or `undecided("why")` to write the message yourself. Anything else is `undecided`. Do not copy reply text or tool arguments into messages: stored verdicts are redacted, but redaction can miss things. A `reply` check records the reply's step as the deciding step and is `undecided` when there is no reply. In a `trace` check, pass it yourself:
+
+```python
+from covenant import ToolCallStep, Trace, broken, check
+
+
+@check
+def no_refunds(trace: Trace):
+    for step in trace.steps:
+        if isinstance(step, ToolCallStep) and step.tool == "refund":
+            return broken("a refund was issued", step=step.step)
+    return True
+```
+
+**Connection level.** A `reply` check needs level 1. A `trace` check needs level 2, so that an agent which records no tool calls cannot look as if it never made one. Change it with `@check(min_level=1)`.
+
+For full control, the target may instead be a `Check` you build from `covenant.core.checks.base` (or a function returning one). Checks should depend only on the trace and the parameters. A check that cannot be loaded or raises makes its promises `undecided`, with the reason shown. `vow trial run` imports the checks and rejects invalid parameters (exit 3) before it calls the agent. Plain `vow draft lint` only confirms that each `local.` type is registered; `vow draft lint --load-checks` imports them and validates the parameters. Both of the last two run your module's code.
 
 `vow draft lint` also flags an unknown check type, invalid check parameters and an unusable `schema_file`, with the line of the mistake.
 

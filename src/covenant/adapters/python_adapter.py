@@ -13,17 +13,15 @@ import asyncio
 import contextvars
 import importlib
 import inspect
-import os
-import sys
 import threading
 import time
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import Future
-from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
 from covenant.adapters.base import AdapterError
+from covenant.adapters.isolation import isolated_process_state
 from covenant.adapters.recording import (
     AsyncSleeper,
     RunRecorder,
@@ -41,27 +39,6 @@ from covenant.core.trace import MessageStep, ToolCallStep, Trace, TraceError, Us
 
 Clock = Callable[[], float]
 ToolCheck = Callable[[Sequence[ToolInfo]], None]
-
-
-@contextmanager
-def _isolated_process_state(project_dir: Path) -> Iterator[None]:
-    """Run inside `project_dir`, then put cwd, environment, path and modules back."""
-    cwd = Path.cwd()
-    environ = dict(os.environ)
-    path = list(sys.path)
-    modules = set(sys.modules)
-    sys.path.insert(0, str(project_dir))
-    os.chdir(project_dir)
-    try:
-        yield
-    finally:
-        os.chdir(cwd)
-        os.environ.clear()
-        os.environ.update(environ)
-        sys.path[:] = path
-        for name in set(sys.modules) - modules:
-            del sys.modules[name]
-        importlib.invalidate_caches()
 
 
 def _split_target(target: str) -> tuple[str, str]:
@@ -230,7 +207,7 @@ class PythonAdapter:
             wall_clock=self._wall_clock,
         )
         started_at = self._wall_clock()
-        with _isolated_process_state(self._project_dir):
+        with isolated_process_state(self._project_dir):
             with collecting_declarations() as declared:
                 function = _load(self._target)
             self._declared = tuple(declared)

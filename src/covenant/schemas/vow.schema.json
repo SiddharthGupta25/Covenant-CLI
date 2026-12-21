@@ -213,6 +213,16 @@
     "agent": {
       "$ref": "#/$defs/AgentConfig"
     },
+    "checks": {
+      "patternProperties": {
+        "^local\\.[A-Za-z0-9_][A-Za-z0-9_.-]*$": {
+          "pattern": "^[A-Za-z_][\\w.]*:[A-Za-z_]\\w*$",
+          "type": "string"
+        }
+      },
+      "title": "Checks",
+      "type": "object"
+    },
     "judge": {
       "$ref": "#/$defs/JudgeConfig"
     },
