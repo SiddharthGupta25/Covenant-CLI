@@ -195,7 +195,7 @@ def test_banner_writes_wordmark_tagline_and_version_to_stderr(
 
     captured = capsys.readouterr()
     assert "█" in captured.err
-    assert "Test the vows" in captured.err
+    assert "promises, kept." in captured.err
     assert "v0." in captured.err
     assert captured.out == ""
 
@@ -225,7 +225,7 @@ def test_banner_on_terminal_animates_and_ends_on_static_banner(
 
     captured = capsys.readouterr()
     assert len(delays) > 1
-    assert "Test the vows" in captured.err
+    assert "promises, kept." in captured.err
     assert captured.out == ""
 
 
@@ -237,7 +237,7 @@ def test_banner_with_no_color_on_terminal_skips_animation(
     Printer(Settings(no_color=True), sleep=delays.append).banner(animate=True)
 
     assert delays == []
-    assert "Test the vows" in capsys.readouterr().err
+    assert "promises, kept." in capsys.readouterr().err
 
 
 def test_banner_on_terminal_is_static_unless_animation_requested(
@@ -248,7 +248,7 @@ def test_banner_on_terminal_is_static_unless_animation_requested(
     Printer(Settings(), sleep=delays.append).banner()
 
     assert delays == []
-    assert "Test the vows" in capsys.readouterr().err
+    assert "promises, kept." in capsys.readouterr().err
 
 
 _ROWS = [

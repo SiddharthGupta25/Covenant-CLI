@@ -3,35 +3,34 @@
 from __future__ import annotations
 
 import pytest
-from rich.console import Console
 
 from covenant.cli.theme import (
     ACCENT,
+    BRAND,
+    MARK,
+    MOTTO,
+    SMALL_MARK,
     SPINNER_FRAMES,
+    WORDMARK,
     banner,
     banner_frame,
-    boxed,
-    boxed_width,
     logo_header,
     spinner_frame,
     status_glyph,
     verdict_badge,
-    wordmark,
 )
 
 
-def test_wordmark_has_six_rows() -> None:
-    assert len(wordmark().plain.splitlines()) == 6
+@pytest.mark.parametrize(("mark", "rows"), [(MARK, 10), (SMALL_MARK, 7)])
+def test_mark_rows_have_equal_width(mark: str, rows: int) -> None:
+    lines = mark.split("\n")
+
+    assert len(lines) == rows
+    assert len({len(line) for line in lines}) == 1
 
 
-def test_wordmark_rows_have_equal_width() -> None:
-    rows = wordmark().plain.splitlines()
-
-    assert len({len(row) for row in rows}) == 1
-
-
-def test_wordmark_fits_in_an_80_column_terminal() -> None:
-    assert len(wordmark().plain.splitlines()[0]) <= 80
+def test_logo_header_fits_in_an_80_column_terminal() -> None:
+    assert max(map(len, logo_header("v10.20.30").plain.split("\n"))) <= 80
 
 
 @pytest.mark.parametrize(
@@ -59,28 +58,34 @@ def test_verdict_badge_unknown_value_raises_value_error(verdict: str) -> None:
         verdict_badge(verdict)
 
 
-def test_accent_is_bright_magenta() -> None:
-    assert ACCENT == "bright_magenta"
+def test_accent_is_the_brand_amber() -> None:
+    assert ACCENT == BRAND == "#f2b84b"
 
 
-def test_wordmark_letters_use_distinct_gradient_colours() -> None:
-    colours = {str(span.style).split()[-1] for span in wordmark().spans}
+def test_logo_header_draws_the_mark_in_the_brand_colour() -> None:
+    text = logo_header("sub")
 
-    assert len(colours) == 8
+    painted = [text.plain[s.start : s.end] for s in text.spans if s.style == BRAND]
+    assert painted == MARK.split("\n")
 
 
-def test_banner_contains_wordmark_tagline_and_version() -> None:
+def test_banner_contains_mark_wordmark_motto_and_version() -> None:
     plain = banner("1.2.3").plain
 
-    assert "Test the vows your agents make." in plain
-    assert plain.endswith("v1.2.3")
+    assert MARK.split("\n")[0] in plain
+    assert WORDMARK in plain
+    assert MOTTO in plain
+    assert "v1.2.3" in plain
 
 
-def test_logo_header_puts_subtitle_below_wordmark() -> None:
-    rows = logo_header("sub").plain.splitlines()
+def test_logo_header_puts_text_to_the_right_of_the_mark() -> None:
+    rows = logo_header("sub").plain.split("\n")
 
-    assert rows[:-1] == wordmark().plain.splitlines()
-    assert rows[-1] == "sub"
+    for row, art in zip(rows, MARK.split("\n"), strict=True):
+        assert row.startswith(art)
+    assert rows[3].endswith(WORDMARK)
+    assert rows[4].endswith(MOTTO)
+    assert rows[6].endswith("sub")
 
 
 def test_banner_frame_at_zero_progress_is_blank() -> None:
@@ -123,38 +128,3 @@ def test_status_glyph_maps_known_statuses_and_blank_for_unknown(status: str, gly
 def test_spinner_frame_cycles_through_all_frames() -> None:
     assert spinner_frame(0) == spinner_frame(len(SPINNER_FRAMES))
     assert {spinner_frame(i) for i in range(len(SPINNER_FRAMES))} == set(SPINNER_FRAMES)
-
-
-def _render(renderable: object, width: int = 120) -> list[str]:
-    console = Console(width=width, force_terminal=False, color_system=None, safe_box=False)
-    with console.capture() as cap:
-        console.print(renderable)
-    return cap.get().splitlines()
-
-
-def test_boxed_draws_rounded_border_around_content() -> None:
-    lines = _render(boxed(banner("1.2.3")))
-
-    assert lines[0].startswith("╭") and lines[0].endswith("╮")
-    assert lines[-1].startswith("╰") and lines[-1].endswith("╯")
-    assert all(line.startswith("│") for line in lines[1:-1])
-
-
-def test_boxed_width_matches_rendered_width() -> None:
-    content = banner("1.2.3")
-
-    lines = _render(boxed(content))
-
-    assert {len(line) for line in lines} == {boxed_width(content)}
-
-
-def test_boxed_frames_with_pinned_width_keep_a_stable_size() -> None:
-    width = boxed_width(banner("1.2.3"))
-
-    sizes = {
-        (len(lines), len(lines[0]))
-        for progress in (0.0, 0.5, 1.0)
-        for lines in [_render(boxed(banner_frame("1.2.3", progress), width=width))]
-    }
-
-    assert len(sizes) == 1

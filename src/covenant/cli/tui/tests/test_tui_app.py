@@ -41,7 +41,7 @@ def test_home_screen_shows_every_part_of_the_design() -> None:
     text = _render(VowApp(_STATUS), (120, 45))
 
     for expected in (
-        "████            ████",
+        art.LOGO.split("\n")[2],
         "C O V E N A N T",
         "promises, kept.",
         "/doctor",
@@ -61,9 +61,9 @@ def test_home_screen_shows_every_part_of_the_design() -> None:
 
 @pytest.mark.parametrize(
     ("height", "logo"),
-    [(29, art.LOGO), (28, art.SMALL_LOGO), (23, art.SMALL_LOGO), (22, "")],
+    [(28, art.LOGO), (27, art.SMALL_LOGO), (24, art.SMALL_LOGO), (23, "")],
 )
-def test_home_screen_fits_the_shield_to_the_terminal_height(height: int, logo: str) -> None:
+def test_home_screen_fits_the_logo_to_the_terminal_height(height: int, logo: str) -> None:
     text = _render(VowApp(_STATUS), (80, height))
 
     for row in logo.split("\n"):
@@ -85,7 +85,7 @@ def _rows_after(*keys: str, size: tuple[int, int]) -> list[str]:
     return asyncio.run(scenario())
 
 
-def test_the_home_screen_centres_the_shield_and_the_input() -> None:
+def test_the_home_screen_centres_the_logo_and_the_input() -> None:
     rows = _render(VowApp(_STATUS), (120, 45)).split("\n")
 
     title = next(row for row in rows if "C O V E N A N T" in row)
@@ -101,7 +101,7 @@ def test_a_rejected_command_stays_on_the_home_screen() -> None:
     assert rows[0].strip() == ""
 
 
-def test_a_command_moves_the_wordmark_top_left_and_drops_the_shield(
+def test_a_command_moves_the_wordmark_top_left_and_drops_the_logo(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     monkeypatch.chdir(tmp_path)

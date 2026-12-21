@@ -4,48 +4,20 @@ from __future__ import annotations
 
 from rich.text import Text
 
+from covenant.cli import theme
 from covenant.cli.tui.commands import COMMANDS, Command
 
 BACKGROUND = "#0f1117"
-ACCENT = "#f2b84b"
+ACCENT = theme.BRAND
 FOREGROUND = "#e8e8f0"
 SUBTLE = "#9aa4b2"
 MUTED = "#6e7681"
 TEAL = "#56d4c8"
 
-# The shield, 20 columns by 11 rows.
-LOGO = "\n".join(
-    (
-        "        ████        ",
-        "    ████    ████    ",
-        "████            ████",
-        "██      ██████    ██",
-        "██    ██          ██",
-        "██    ██          ██",
-        "██    ██          ██",
-        "██      ██████    ██",
-        "████            ████",
-        "    ████    ████    ",
-        "        ████        ",
-    )
-)
-
-
-def _half_height(art: str) -> str:
-    """Draw two rows of block art in each terminal row, using half blocks."""
-    rows = art.split("\n")
-    rows += [" " * len(rows[0])] * (len(rows) % 2)
-    glyphs = {(True, True): "█", (True, False): "▀", (False, True): "▄", (False, False): " "}
-    return "\n".join(
-        "".join(glyphs[top != " ", bottom != " "] for top, bottom in zip(upper, lower, strict=True))
-        for upper, lower in zip(rows[::2], rows[1::2], strict=True)
-    )
-
-
-# The same shield in 6 rows, for short terminals.
-SMALL_LOGO = _half_height(LOGO)
-WORDMARK = "C O V E N A N T"
-MOTTO = "promises, kept."
+LOGO = theme.MARK
+SMALL_LOGO = theme.SMALL_MARK
+WORDMARK = theme.WORDMARK
+MOTTO = theme.MOTTO
 HINT = "undecided is never a pass."
 PROMPT = "❯"
 
