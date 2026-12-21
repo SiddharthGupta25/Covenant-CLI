@@ -62,9 +62,14 @@ def allocate_run_id(project_dir: Path, now: datetime) -> str:
         return run_id
 
 
+def runs_dir(project_dir: Path) -> Path:
+    """The folder holding one folder per `vow trial run`."""
+    return project_dir / STATE_DIR / RUNS_DIR
+
+
 def run_dir(project_dir: Path, run_id: str) -> Path:
     """The folder holding every trace of one `vow trial run`."""
-    return project_dir / STATE_DIR / RUNS_DIR / run_id
+    return runs_dir(project_dir) / run_id
 
 
 def _write_yaml(path: Path, data: dict[str, Any]) -> None:
