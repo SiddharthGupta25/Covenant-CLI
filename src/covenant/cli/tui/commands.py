@@ -43,7 +43,8 @@ def parse(text: str) -> Command | Rejected:
     for command in COMMANDS:
         if command.name == typed.lower():
             return command
-    return Rejected(f"Unknown command: {typed}")
+    shown = "".join(character for character in typed if character.isprintable())
+    return Rejected(f"Unknown command: {shown}")
 
 
 def complete(text: str) -> str:

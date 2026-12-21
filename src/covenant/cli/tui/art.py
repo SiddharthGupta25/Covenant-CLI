@@ -78,4 +78,12 @@ def status_bar(project: str | None, level_label: str, *, level_known: bool) -> T
 
 def key_footer() -> Text:
     """Only keys that do something are listed."""
-    return Text.assemble(("ctrl+c", f"bold {ACCENT}"), (" quit", MUTED))
+    key = f"bold {ACCENT}"
+    return Text.assemble(
+        ("tab", key),
+        (" complete  ", MUTED),
+        ("enter", key),
+        (" run  ", MUTED),
+        ("ctrl+c", key),
+        (" quit", MUTED),
+    )

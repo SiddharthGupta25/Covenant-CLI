@@ -5,6 +5,7 @@ Import this module only after checking that Textual is installed.
 
 from __future__ import annotations
 
+from rich.text import Text
 from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Center, Vertical
@@ -13,6 +14,7 @@ from textual.filter import Monochrome
 from textual.widgets import Input, Static
 
 from covenant.cli.tui import art
+from covenant.cli.tui.commands import Rejected, complete, parse
 from covenant.cli.tui.status import HomeStatus
 
 # Below FULL_HEIGHT the shield is drawn at half height; below SMALL_HEIGHT it is hidden.
@@ -31,7 +33,7 @@ Screen {{ background: {art.BACKGROUND}; color: {art.FOREGROUND}; }}
     width: 64; max-width: 90%; height: 3; margin-bottom: 1;
     background: {art.BACKGROUND}; border: round {art.ACCENT};
 }}
-#hint {{ color: {art.MUTED}; margin-top: 1; }}
+#hint {{ color: {art.MUTED}; margin-top: 1; height: 1; }}
 #status, #keys {{ height: 1; padding: 0 1; }}
 #keys {{ margin-top: 1; }}
 .compact #logo {{ display: none; }}
@@ -41,8 +43,20 @@ Screen {{ background: {art.BACKGROUND}; color: {art.FOREGROUND}; }}
 """
 
 
+class CommandInput(Input):
+    """The input box. Tab completes a command instead of moving the focus."""
+
+    BINDINGS = [Binding("tab", "complete", "complete", show=False)]
+
+    def action_complete(self) -> None:
+        completed = complete(self.value)
+        if completed != self.value:
+            self.value = completed
+            self.cursor_position = len(completed)
+
+
 class VowApp(App[None]):
-    """The home screen. Commands are not run yet, so the input is inactive."""
+    """The home screen. Commands are recognised but not run yet."""
 
     TITLE = "covenant"
     CSS = _CSS
@@ -62,7 +76,7 @@ class VowApp(App[None]):
             yield Center(Static(art.LOGO, id="logo"))
             yield Center(Static(art.SMALL_LOGO, id="small-logo"))
             yield Center(Static(art.title(), id="title"))
-            yield Center(Input(placeholder=art.PROMPT, id="prompt", disabled=True))
+            yield Center(CommandInput(placeholder=art.PROMPT, id="prompt"))
             yield Center(Static(art.command_list(), id="commands"))
             yield Center(Static(art.HINT, id="hint"))
         status = self._status
@@ -73,6 +87,23 @@ class VowApp(App[None]):
             id="status",
         )
         yield Static(art.key_footer(), id="keys")
+
+    def on_mount(self) -> None:
+        self.query_one(CommandInput).focus()
+
+    def on_input_changed(self, event: Input.Changed) -> None:
+        self._say(art.HINT)
+
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        parsed = parse(event.value)
+        if isinstance(parsed, Rejected):
+            self._say(parsed.message)
+        else:
+            self._say(f"{parsed.name} is not built yet.")
+
+    def _say(self, message: str) -> None:
+        """Show `message` where the hint is, literally: it can contain typed text."""
+        self.query_one("#hint", Static).update(Text(message))
 
     def on_resize(self, event: Resize) -> None:
         self.screen.set_class(event.size.height < FULL_HEIGHT, "compact")

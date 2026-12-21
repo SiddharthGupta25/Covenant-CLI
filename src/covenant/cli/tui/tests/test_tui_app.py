@@ -81,20 +81,73 @@ def test_home_screen_shows_a_project_name_literally() -> None:
     assert "no runs yet" in text
 
 
-def test_input_is_inactive_and_ctrl_c_quits_cleanly() -> None:
-    async def scenario() -> tuple[bool, int | None]:
+def test_ctrl_c_quits_cleanly_from_the_input_box() -> None:
+    async def scenario() -> int | None:
         app = VowApp(_STATUS)
         async with app.run_test() as pilot:
-            disabled = app.query_one("#prompt", Input).disabled
-            await pilot.press("ctrl+c")
+            await pilot.press(*"/lint", "ctrl+c")
             await pilot.pause()
         assert not app.is_running
-        return disabled, app.return_code
+        return app.return_code
 
-    disabled, return_code = asyncio.run(scenario())
+    assert asyncio.run(scenario()) in (None, 0)
 
-    assert disabled
-    assert return_code in (None, 0)
+
+def _type(*keys: str, value: str | None = None) -> tuple[str, str, bool]:
+    """Press `keys` on the home screen; return the input, the screen text and input focus."""
+
+    async def scenario() -> tuple[str, str, bool]:
+        app = VowApp(_STATUS)
+        async with app.run_test(size=(80, 24)) as pilot:
+            box = app.query_one("#prompt", Input)
+            if value is not None:
+                box.value = value
+            await pilot.press(*keys)
+            await pilot.pause()
+            return box.value, _screen_text(app), box.has_focus
+
+    return asyncio.run(scenario())
+
+
+@pytest.mark.parametrize(
+    ("keys", "expected"),
+    [
+        (("tab",), ""),
+        ((*"/do", "tab"), "/doctor"),
+        ((*"/tr", "tab"), "/trial run"),
+        ((*"/x", "tab"), "/x"),
+    ],
+)
+def test_tab_completes_and_keeps_the_focus(keys: tuple[str, ...], expected: str) -> None:
+    value, _, focused = _type(*keys)
+
+    assert value == expected
+    assert focused
+
+
+@pytest.mark.parametrize(
+    ("value", "message"),
+    [
+        ("", "Type a command, for example /doctor."),
+        ("/nope", "Unknown command: /nope"),
+        ("[red]x[/]", "Unknown command: [red]x[/]"),
+        ("/a\x1b[2J", "Unknown command: /a[2J"),
+        ("/lint", "/lint is not built yet."),
+        ("/trial run", "/trial run is not built yet."),
+    ],
+)
+def test_enter_shows_a_message_and_keeps_the_app_running(value: str, message: str) -> None:
+    kept, text, _ = _type("enter", value=value)
+
+    assert message in text
+    assert kept == value
+
+
+def test_typing_again_brings_the_hint_back() -> None:
+    _, text, _ = _type("enter", "x")
+
+    assert "undecided is never a pass." in text
+    assert "Type a command" not in text
 
 
 @pytest.mark.parametrize(
