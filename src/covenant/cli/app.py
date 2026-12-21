@@ -9,6 +9,7 @@ import typer
 from covenant import __version__
 from covenant.cli.doctor_cmd import register as register_doctor
 from covenant.cli.draft_cmd import register as register_lint
+from covenant.cli.explain_cmd import register as register_explain
 from covenant.cli.help import VowGroup
 from covenant.cli.init_cmd import register as register_init
 from covenant.cli.options import NoColorOpt, OutputOpt, QuietOpt, VerboseOpt, apply_shared
@@ -89,6 +90,7 @@ for _name, _help in GROUPS.items():
 
 register_init(app)
 register_doctor(app)
+register_explain(app)
 
 
 def run(argv: list[str] | None = None) -> int:

@@ -116,6 +116,8 @@ class Printer:
             yaml = YAML(typ="safe")
             yaml.default_flow_style = False
             yaml.sort_base_mapping_type_on_output = False  # type: ignore[assignment]
+            # A console that is not UTF-8 gets escapes instead of an encoding crash.
+            yaml.allow_unicode = self._out.encoding.lower().startswith("utf")
             yaml.dump(json.loads(json.dumps(data, default=str)), buf)
             self._out.print(buf.getvalue().rstrip("\n"), markup=False, soft_wrap=True)
         else:
@@ -158,6 +160,19 @@ class Printer:
     def heading(self, title: str) -> None:
         """A section title on stdout, for table output only (callers skip it for JSON/YAML)."""
         self._out.print(Text(f"\n{title}", style="bold"))
+
+    def line(self, content: str, *, style: str = "", indent: int = 0) -> None:
+        """One block of untrusted text on stdout, for table output only.
+
+        Markup is not interpreted, control characters other than newlines are
+        shown escaped, and so is anything the console cannot encode.
+        """
+        safe = "".join(c if c == "\n" or c.isprintable() else repr(c)[1:-1] for c in content)
+        encoding = self._out.encoding
+        safe = safe.encode(encoding, "backslashreplace").decode(encoding)
+        margin = " " * indent
+        text = Text("\n".join(margin + part for part in safe.split("\n")), style=style)
+        self._out.print(text, soft_wrap=True)  # never break a command mid-line
 
     def findings(self, rows: list[dict[str, str | int | None]]) -> None:
         """Emit located problems: JSON/YAML as a list (`[]` when clean), table as text blocks.
