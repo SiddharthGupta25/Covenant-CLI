@@ -29,17 +29,39 @@ def apply_plan(plan: InitPlan) -> tuple[PlanEntry, ...]:
     return tuple(_apply_entry(entry) for entry in plan.entries)
 
 
+def plan_project(root: Path) -> InitPlan:
+    """What `vow init` would do in `root`. Writes nothing.
+
+    Raises:
+        EnvironmentFailure: `root`, or a folder init has to write into, exists
+            but is not a directory. Checked before anything is written, because
+            creating a file below it would look like the file already existing.
+    """
+    if root.exists() and not root.is_dir():
+        raise EnvironmentFailure(f"cannot write {root}: not a directory")
+    plan = plan_init(root, existing_paths(root))
+    for entry in plan.entries:
+        if entry.action is Action.CREATE:
+            _require_folders(Path(entry.path), root)
+    return plan
+
+
+def _require_folders(path: Path, root: Path) -> None:
+    """Fail if something between `root` and `path` is there but is not a directory."""
+    for parent in path.parents:
+        if parent == root:
+            return
+        if os.path.lexists(parent) and not parent.is_dir():
+            raise EnvironmentFailure(f"cannot write {path}: {parent} is not a directory")
+
+
 def init_project(root: Path) -> tuple[PlanEntry, ...]:
     """Plan and apply `vow init` for `root`, creating `root` if needed.
 
     Raises:
-        EnvironmentFailure: `root` exists but is not a directory. Checked up
-            front because on Windows `lexists` reports paths below a regular
-            file as present, which would make init skip everything and succeed.
+        EnvironmentFailure: as `plan_project` and `apply_plan`.
     """
-    if root.exists() and not root.is_dir():
-        raise EnvironmentFailure(f"cannot write {root}: not a directory")
-    return apply_plan(plan_init(root, existing_paths(root)))
+    return apply_plan(plan_project(root))
 
 
 def _apply_entry(entry: PlanEntry) -> PlanEntry:

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from rich.text import Text
 
+from covenant.cli.tui.commands import COMMANDS, Command
+
 BACKGROUND = "#0f1117"
 ACCENT = "#f2b84b"
 FOREGROUND = "#e8e8f0"
@@ -47,28 +49,37 @@ MOTTO = "promises, kept."
 HINT = "undecided is never a pass."
 PROMPT = "❯"
 
-COMMANDS: tuple[tuple[str, str], ...] = (
-    ("/doctor", "check this machine"),
-    ("/lint", "validate charters"),
-    ("/init", "new project"),
-    ("/trial run", "judge the agent"),
-    ("/theme", "change colours"),
-)
-
 
 def title() -> Text:
     """The spaced wordmark over the motto."""
     return Text.assemble((WORDMARK, f"bold {FOREGROUND}"), "\n", (MOTTO, SUBTLE))
 
 
+def _name_width() -> int:
+    return max(len(command.name) for command in COMMANDS) + 4
+
+
+def suggestion_list(commands: tuple[Command, ...], selected: int) -> Text:
+    """The commands matching the input. A marker, not only colour, shows the selected one."""
+    width = _name_width()
+    text = Text()
+    for index, command in enumerate(commands):
+        chosen = index == selected
+        newline = "\n" if index else ""
+        text.append(f"{newline}{PROMPT if chosen else ' '} ", style=f"bold {ACCENT}")
+        text.append(f"{command.name:<{width}}", style=f"bold {ACCENT}" if chosen else SUBTLE)
+        text.append(command.description, style=FOREGROUND if chosen else MUTED)
+    return text
+
+
 def command_list() -> Text:
     """The commands in two aligned columns."""
-    width = max(len(name) for name, _ in COMMANDS) + 4
+    width = _name_width()
     text = Text()
-    for index, (name, description) in enumerate(COMMANDS):
+    for index, command in enumerate(COMMANDS):
         newline = "\n" if index else ""
-        text.append(f"{newline}{name:<{width}}", style=f"bold {ACCENT}")
-        text.append(description, style=MUTED)
+        text.append(f"{newline}{command.name:<{width}}", style=f"bold {ACCENT}")
+        text.append(command.description, style=MUTED)
     return text
 
 
@@ -82,6 +93,33 @@ def status_bar(project: str | None, level_label: str, *, level_known: bool) -> T
     return text
 
 
-def key_footer() -> Text:
+def echo(typed: str) -> Text:
+    """A submitted command, as it appears above its output."""
+    return Text.assemble((f"{PROMPT} ", f"bold {ACCENT}"), (typed, "bold"))
+
+
+def running_footer() -> Text:
+    """The keys that work while a command runs."""
+    key = f"bold {ACCENT}"
+    return Text.assemble(("esc", key), (" cancel  ", MUTED), ("ctrl+c", key), (" quit", MUTED))
+
+
+def confirm_footer() -> Text:
+    """The keys that answer a confirmation."""
+    key = f"bold {ACCENT}"
+    return Text.assemble(("y", key), (" run  ", MUTED), ("n/esc", key), (" cancel", MUTED))
+
+
+def key_footer(*, scrollable: bool = False) -> Text:
     """Only keys that do something are listed."""
-    return Text.assemble(("ctrl+c", f"bold {ACCENT}"), (" quit", MUTED))
+    key = f"bold {ACCENT}"
+    scroll = (("pgup/pgdn", key), (" scroll  ", MUTED)) if scrollable else ()
+    return Text.assemble(
+        ("tab", key),
+        (" complete  ", MUTED),
+        ("enter", key),
+        (" run  ", MUTED),
+        *scroll,
+        ("ctrl+c", key),
+        (" quit", MUTED),
+    )

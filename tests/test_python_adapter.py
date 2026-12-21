@@ -204,3 +204,46 @@ def test_run_one_argument_agent_gets_no_session(tmp_path: Path) -> None:
     trace = _run(PythonAdapter("single:run", tmp_path))
 
     assert trace.steps[-1].content == "olleh"
+
+
+# Every way an agent can write to stdout, at import and while it runs.
+_NOISY = """\
+import os
+import subprocess
+import sys
+
+print("noise at import")
+
+
+def run(message):
+    print("noise from print")
+    sys.__stdout__.write("noise from __stdout__\\n")
+    os.write(1, b"noise from the descriptor\\n")
+    subprocess.run([sys.executable, "-c", "print('noise from a child')"], check=True)
+    return "hello"
+"""
+_NOISE = ("at import", "from print", "from __stdout__", "from the descriptor", "from a child")
+
+
+def test_run_sends_everything_the_agent_prints_to_stderr(
+    tmp_path: Path, capfd: pytest.CaptureFixture[str]
+) -> None:
+    _write(tmp_path, "noisy_agent", _NOISY)
+
+    _run(PythonAdapter("noisy_agent:run", tmp_path))
+    print("after the run")
+
+    captured = capfd.readouterr()
+    assert captured.out == "after the run\n"
+    for noise in _NOISE:
+        assert f"noise {noise}" in captured.err
+
+
+def test_run_restores_stdout_when_the_agent_cannot_load(tmp_path: Path) -> None:
+    _write(tmp_path, "broken_agent", "raise ImportError('no')\n")
+    stdout = sys.stdout
+
+    with pytest.raises(AdapterError):
+        _run(PythonAdapter("broken_agent:run", tmp_path))
+
+    assert sys.stdout is stdout

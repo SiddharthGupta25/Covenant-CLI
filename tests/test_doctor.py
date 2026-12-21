@@ -6,6 +6,7 @@ import json
 import os
 import socket
 import stat
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any, NoReturn
@@ -695,3 +696,36 @@ def test_doctor_trace_out_without_connect_exits_3(
     assert out == ""
     assert "--connect" in err
     assert not (tmp_path / "t.jsonl").exists()
+
+
+def test_connect_json_stdout_holds_only_the_report_when_the_agent_prints(tmp_path: Path) -> None:
+    (tmp_path / "vow.yaml").write_text(
+        "version: 1\nagent: {adapter: python, target: 'noisy:run'}\n", encoding="utf-8"
+    )
+    (tmp_path / "noisy.py").write_text(
+        "import os\n\n\ndef run(message):\n    print('noise', end='')\n"
+        "    os.write(1, b'[{')\n    return 'hi'\n",
+        encoding="utf-8",
+    )
+    command = "from covenant.cli.app import main; main()"
+
+    done = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            command,
+            "doctor",
+            str(tmp_path),
+            "--connect",
+            "--output",
+            "json",
+            "--quiet",
+        ],
+        capture_output=True,
+        encoding="utf-8",
+        check=False,
+    )
+
+    rows = json.loads(done.stdout)
+    assert [row["status"] for row in rows if row["name"] == "agent_connect"] == ["pass"]
+    assert "noise" in done.stderr

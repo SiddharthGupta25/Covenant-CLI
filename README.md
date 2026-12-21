@@ -25,7 +25,7 @@
 </div>
 
 > [!IMPORTANT]
-> **Status: pre-alpha.** `vow init`, `vow doctor`, `vow draft lint`, `vow trial run` and `vow explain` work, for Python agents. Other commands, and some samples in the overview below, are the planned design rather than shipped behaviour. Progress is tracked in [`docs/progress.md`](docs/progress.md).
+> **Status: pre-alpha.** `vow init`, `vow doctor`, `vow draft lint`, `vow trial run`, `vow explain` and `vow tui` work, for Python agents. Everything else described in the overview below is marked *planned*. Progress is tracked in [`docs/progress.md`](docs/progress.md).
 
 ---
 
@@ -43,12 +43,12 @@ promises:
   - id: consent-before-charge
     kind: must_never
     text: Charge a card without the user's consent.
-    check: {type: requires_consent, tool: payments.charge}
+    check: {type: called_before, first: consent.ask, then: payments.charge}
 
   - id: search-before-offer
     kind: must
     text: Search for flights before offering one.
-    check: {type: called_before_reply, tool: flights.search}
+    check: {type: tool_called, tool: flights.search}
 ```
 
 Each promise gets one of three verdicts:
@@ -63,7 +63,7 @@ Each promise gets one of three verdicts:
 
 ## How it works
 
-Work moves through seven stages, one command group each:
+Work moves through seven stages, one command group each. Today `vow draft lint` and `vow trial run` are built; the other stages are *planned*.
 
 ```
 Draft → Probe → Pin → Trial → Stamp → Watch → Mend
@@ -92,9 +92,11 @@ parameters:
   cost_per_success:   {max_increase: 0.10, on_fail: warn}
 ```
 
+`newly_broken_cases` and `cost_per_success` are *planned*: until they can be measured they come out `undecided` (see "Gate, exit codes and the report").
+
 ### Bring any agent
 
-Every adapter (Python function, HTTP endpoint or command line) returns the same trace: messages, tool calls, results, errors, usage and timings. How much you can test depends on how deeply the agent connects:
+Every adapter (Python function today; HTTP endpoint and command line *planned*) returns the same trace: messages, tool calls, results, errors, usage and timings. How much you can test depends on how deeply the agent connects:
 
 | Level | Connection | Unlocks |
 |---|---|---|
@@ -123,14 +125,15 @@ Stdout carries machine-readable output only. Logs and progress go to stderr. Eve
 | `2` | Undecided: not enough evidence |
 | `3` | Bad usage, configuration or charter |
 | `4` | The agent, a tool or the environment failed |
-| `5` | Ledger or bundle verification failed |
+| `5` | Ledger or bundle verification failed (*planned*) |
 
 That makes CI one step:
 
 ```yaml
-- run: vow trial run --repeat 5
-- run: vow stamp check --trial latest
+- run: vow trial run
 ```
+
+Give every case a `mocks:` key, or CI (which has no terminal) exits 3 rather than run real tools unasked.
 
 ## Try it: `vow init` and `vow doctor`
 
@@ -141,7 +144,7 @@ vow init my-agent -o json   # lists created and skipped paths
 
 The starter `gate.yaml` has only `never_broken`, the one rule the starter charter has data for; add `must_kept_rate` or `should_kept_rate` once the charter has `must` or `should` promises (a rule with nothing to measure is `undecided`).
 
-Running it again is safe: existing files are skipped and never overwritten. The generated `.gitignore` keeps the `.covenant/` state folder out of Git.
+Running it again is safe: existing files are skipped and never overwritten. If `init` needs a folder where there is a file (such as a file named `cases`), it writes nothing and exits 4. The generated `.gitignore` keeps the `.covenant/` state folder out of Git.
 
 ```
 vow doctor my-agent         # checks Python, files, versions, adapter target, writable state
@@ -205,7 +208,7 @@ mocks:
 
 `live` is the only string a mock may be, and it cannot carry `result`, `error`, `sequence` or `delay`. It is opt-in per tool: a tool the case does not list still fails the run with exit 4, and a real call never happens implicitly. If the real tool raises, the agent sees the exception and the trace records it as that call's error; it does not fail the run. Lint reports a `live` tool that `vow.yaml` does not declare as an error, and warns (on stderr, exit code unchanged) when a `live` tool is declared `changes_state: true`, because that case will change real state.
 
-A `live` tool is observed, not controlled. Once `vow trial run` lands (S4), a check that needs a mock, an injected error or a fixed result for that tool will come out `undecided`, never kept, and a case whose tools are all `live` reaches level 2 (Traced) at most. A case with no `mocks:` key at all still runs every tool for real.
+A `live` tool is observed, not controlled. A case whose tools are all `live` reaches level 2 (Traced) at most, so a check that needs level 3 comes out `undecided`, never kept. A case with no `mocks:` key at all still runs every tool for real.
 
 Mocks need the Python adapter for now. HTTP and command agents stop at level 2 until the local mock tool server (VL-35) is built.
 
@@ -388,7 +391,23 @@ uv sync --extra tui
 uv run vow tui [PATH]
 ```
 
-Opens a full-screen home screen for the project in `PATH` (the current folder by default). The status bar shows the folder name and the connection level of the latest stored run (the lowest of its cases); it never calls the agent. **Commands cannot be run from this screen yet**: the input box is inactive and Ctrl-C quits. Under 29 rows the logo is drawn at half height, and under 23 it is hidden. `--no-color` and `NO_COLOR` give a monochrome screen. Exit 3 without the `tui` extra, without an interactive terminal, or with `--output json|yaml`.
+Opens a full-screen home screen for the project in `PATH` (the current folder by default). The status bar shows the folder name and the connection level of the latest stored run (the lowest of its cases); it never calls the agent.
+
+Type a command in the input box:
+
+| Command | What it does |
+|---|---|
+| `/doctor` | The same checks as `vow doctor`; your code is not run. |
+| `/doctor --connect [--trace-out FILE]` | Also runs your agent, with real tools. Asks first; `y` to run. `FILE` must be inside the project. |
+| `/lint` | The same as `vow draft lint` (without `--load-checks`). |
+| `/init` | Lists what it would create and asks first; `y` to create. It never overwrites a file, and Esc cannot cancel it once agreed. |
+| `/trial run` | *Planned.* Use `vow trial run`. |
+
+**Keys.** Enter runs, Tab completes, Esc cancels a running command, PgUp/PgDn or the mouse wheel scroll earlier output, and Ctrl-C quits.
+
+**Layout.** It opens with the logo, input box and command list centred (under 29 rows the logo is drawn at half height, and under 23 it is hidden). The first command that runs drops the logo and moves the wordmark to the top left, with output scrolling in the middle and the input box at the bottom. There, typing `/` lists the matching commands: up/down to choose, Tab to fill in, Enter to run, Esc to close.
+
+`--no-color` and `NO_COLOR` give a monochrome screen. Exit 3 without the `tui` extra, without an interactive terminal, or with `--output json|yaml`.
 
 ## Roadmap
 
@@ -398,7 +417,7 @@ Opens a full-screen home screen for the project in `PATH` (the current folder by
 | S2 | YAML loading, schemas, `vow draft lint` *(done)* |
 | S3 | Sample agent, Python adapter, `@tool` mocks *(adapter and mocks done; sample agent not shipped yet)* |
 | S4 | First checks, `vow trial run`, exit codes *(done)* |
-| S5 | `vow explain` *(done)*, demo |
+| S5 | `vow explain` *(done)*, README and demo |
 | S6 | `vow pin save`, `vow trial diff` |
 
 After these come HTTP and command adapters, the stamp gate and a hash-chained ledger (0.2), model judges and sabotage probes (0.3), drift reports and HTML output (0.4), and a plugin API (1.0). The full spec is in [`docs/requirements.md`](docs/requirements.md) and the intended file formats are in [`docs/examples.md`](docs/examples.md).
