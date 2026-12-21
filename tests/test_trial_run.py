@@ -209,7 +209,7 @@ def test_run_cases_interrupt_keeps_finished_cases_and_marks_the_report(
     calls: list[str] = []
 
     async def interrupt_on_second(
-        run: CaseRun, target: str, project_dir: Path
+        run: CaseRun, target: str, project_dir: Path, *extra: object
     ) -> tuple[Trace, int]:
         calls.append(run.run_id)
         if len(calls) == 2:

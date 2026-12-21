@@ -7,21 +7,20 @@ this module, so the doctor table and `--trace-out` never see the raw values.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
 from covenant.adapters.base import AdapterError
 from covenant.adapters.python_adapter import PythonAdapter
-from covenant.adapters.recording import ToolInfo
 from covenant.core.exit_codes import EnvironmentFailure, UsageError, VowError
 from covenant.core.levels import LEVEL_NAMES
-from covenant.core.located_error import ConfigError, LocatedError
+from covenant.core.located_error import ConfigError
 from covenant.core.project_schema import ProjectConfig
 from covenant.core.redaction import Redactor
 from covenant.core.trace import Trace
 from covenant.core.validation import validate_model
-from covenant.core.yaml_loader import LoadedYaml, load_yaml_file
+from covenant.core.yaml_loader import load_yaml_file
+from covenant.services.declarations import declaration_check
 from covenant.services.doctor import CheckResult, Status
 from covenant.services.lint import SUPPORTED_VERSIONS
 
@@ -51,7 +50,7 @@ def connect_agent(root: Path, message: str = TEST_MESSAGE) -> tuple[Trace, int]:
     adapter = PythonAdapter(
         agent.target,
         root.resolve(),
-        check_tools=lambda declared: _check_declarations(loaded, config, declared),
+        check_tools=declaration_check(loaded, config),
     )
     redactor = Redactor(config.privacy.redact.fields, config.privacy.redact.patterns)
     try:
@@ -59,35 +58,6 @@ def connect_agent(root: Path, message: str = TEST_MESSAGE) -> tuple[Trace, int]:
     except AdapterError as exc:
         raise EnvironmentFailure(redactor.text(str(exc))) from exc
     return redactor.for_trace(trace).trace(trace), adapter.level
-
-
-def _check_declarations(
-    loaded: LoadedYaml, config: ProjectConfig, declared: Sequence[ToolInfo]
-) -> None:
-    """Raise `ConfigError` if a `@tool` and `vow.yaml` disagree on `changes_state`.
-
-    A tool declared in only one place is fine; only a contradiction is an error.
-    Runs before the agent is called, so a conflicting tool never executes.
-    """
-    errors: list[LocatedError] = []
-    for info in declared:
-        entry = config.tools.get(info.name)
-        if entry is None or entry.changes_state == info.changes_state:
-            continue
-        errors.append(
-            loaded.error(
-                ("tools", info.name, "changes_state"),
-                f"`@tool` marks {info.name!r} as changes_state={_flag(info.changes_state)} "
-                f"but vow.yaml says {_flag(entry.changes_state)}.",
-                "Make the decorator and vow.yaml agree.",
-            )
-        )
-    if errors:
-        raise ConfigError(errors)
-
-
-def _flag(value: bool) -> str:
-    return "true" if value else "false"
 
 
 @dataclass(frozen=True)

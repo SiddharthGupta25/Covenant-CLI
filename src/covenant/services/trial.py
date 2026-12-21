@@ -16,6 +16,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Literal
 
+from covenant.adapters.python_adapter import ToolCheck
 from covenant.core.charter_schema import Charter, Promise
 from covenant.core.checks import CheckRegistry
 from covenant.core.checks.builtin import builtin_registry
@@ -32,6 +33,7 @@ from covenant.core.verdicts_file import VerdictsFile
 from covenant.core.yaml_loader import load_yaml_file
 from covenant.services.check_files import resolve_schema_files
 from covenant.services.check_plugins import load_registry
+from covenant.services.declarations import declaration_check
 from covenant.services.lint import CHARTER_FILE, GATE_FILE, SUPPORTED_VERSIONS
 from covenant.services.trial_expand import CaseRun, expand_case
 from covenant.services.trial_run import CaseResult, TrialReport, case_mocks, run_cases
@@ -227,6 +229,8 @@ class TrialPlan:
     """The validated `gate.yaml`, or None when the project has none."""
     redactor: Redactor = field(default_factory=Redactor)
     """The `privacy.redact` rules from `vow.yaml`."""
+    check_tools: ToolCheck | None = None
+    """Rejects a `@tool` that contradicts `vow.yaml` before the agent is called."""
 
     @property
     def live_cases(self) -> tuple[str, ...]:
@@ -244,9 +248,8 @@ def plan_trial(root: Path, selector: CaseSelector) -> TrialPlan:
     config_path = root / "vow.yaml"
     if not config_path.is_file():
         raise UsageError(f"No vow.yaml in {root}. Run `vow init` first.")
-    config = validate_model(
-        load_yaml_file(config_path, "vow.yaml"), ProjectConfig, SUPPORTED_VERSIONS
-    )
+    loaded = load_yaml_file(config_path, "vow.yaml")
+    config = validate_model(loaded, ProjectConfig, SUPPORTED_VERSIONS)
     agent = config.agent
     if agent.adapter != "python" or not isinstance(agent.target, str):
         raise UsageError(f"The {agent.adapter} adapter is not available for trials yet.")
@@ -274,6 +277,7 @@ def plan_trial(root: Path, selector: CaseSelector) -> TrialPlan:
         declares_tools=bool(config.tools),
         gate=gate,
         redactor=Redactor(config.privacy.redact.fields, config.privacy.redact.patterns),
+        check_tools=declaration_check(loaded, config),
     )
 
 
@@ -389,6 +393,8 @@ def execute_trial(
     `registry` holds the check types (the built-in ones by default).
     Each run is stored as soon as it finishes. An interrupt (Ctrl-C) keeps the
     finished runs and marks the run `incomplete` (never exit 0).
+    A `@tool` that contradicts `vow.yaml` raises `ConfigError` (exit 3) before the
+    agent is called, so nothing runs or is stored.
     Infrastructure failures do not raise: they are in the summary and its exit code,
     and a failed run's verdicts are never `kept`.
     """
@@ -396,7 +402,13 @@ def execute_trial(
     checks = registry if registry is not None else builtin_registry()
     recorder = _Recorder(plan, project_dir, now, checks)
     report: TrialReport = asyncio.run(
-        run_cases(plan.runs, plan.target, project_dir, on_result=recorder.record)
+        run_cases(
+            plan.runs,
+            plan.target,
+            project_dir,
+            on_result=recorder.record,
+            check_tools=plan.check_tools,
+        )
     )
     incomplete = report.interrupted or report.aborted is not None
     # An aborted run with nothing stored leaves no empty folder; an interrupted one always has one.

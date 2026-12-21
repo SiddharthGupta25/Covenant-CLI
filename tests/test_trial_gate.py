@@ -157,7 +157,9 @@ def test_run_trial_interrupt_keeps_finished_runs_and_marks_the_run_incomplete(
     real = trial_run.run_case_with_level
     started: list[str] = []
 
-    async def interrupt_when(run: CaseRun, target: str, directory: Path) -> tuple[Trace, int]:
+    async def interrupt_when(
+        run: CaseRun, target: str, directory: Path, *extra: object
+    ) -> tuple[Trace, int]:
         started.append(run.run_id)
         if len(started) == interrupt_on:
             raise KeyboardInterrupt
@@ -190,7 +192,9 @@ def test_run_trial_interrupt_with_a_broken_promise_exits_one(
     real = trial_run.run_case_with_level
     started: list[str] = []
 
-    async def interrupt_second(run: CaseRun, target: str, directory: Path) -> tuple[Trace, int]:
+    async def interrupt_second(
+        run: CaseRun, target: str, directory: Path, *extra: object
+    ) -> tuple[Trace, int]:
         started.append(run.run_id)
         if len(started) == 2:
             raise KeyboardInterrupt
@@ -212,7 +216,9 @@ def test_trial_cmd_interrupt_reports_incomplete_on_stderr_and_exits_nonzero(
     real = trial_run.run_case_with_level
     started: list[str] = []
 
-    async def interrupt_second(run: CaseRun, target: str, directory: Path) -> tuple[Trace, int]:
+    async def interrupt_second(
+        run: CaseRun, target: str, directory: Path, *extra: object
+    ) -> tuple[Trace, int]:
         started.append(run.run_id)
         if len(started) == 2:
             raise KeyboardInterrupt
