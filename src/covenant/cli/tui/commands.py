@@ -5,6 +5,8 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 
+from covenant.cli.output import printable
+
 
 @dataclass(frozen=True)
 class Command:
@@ -43,8 +45,7 @@ def parse(text: str) -> Command | Rejected:
     for command in COMMANDS:
         if command.name == typed.lower():
             return command
-    shown = "".join(character for character in typed if character.isprintable())
-    return Rejected(f"Unknown command: {shown}")
+    return Rejected(f"Unknown command: {printable(typed)}")
 
 
 def complete(text: str) -> str:

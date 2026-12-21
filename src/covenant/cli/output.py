@@ -38,6 +38,11 @@ _SPIN_TICKS = 3  # spinner frames shown per record before it resolves
 _SPIN_DELAY = 0.04
 
 
+def printable(content: str) -> str:
+    """Show control and other unprintable characters escaped, keeping newlines."""
+    return "".join(c if c == "\n" or c.isprintable() else repr(c)[1:-1] for c in content)
+
+
 class OutputFormat(StrEnum):
     """Supported result formats."""
 
@@ -167,7 +172,7 @@ class Printer:
         Markup is not interpreted, control characters other than newlines are
         shown escaped, and so is anything the console cannot encode.
         """
-        safe = "".join(c if c == "\n" or c.isprintable() else repr(c)[1:-1] for c in content)
+        safe = printable(content)
         encoding = self._out.encoding
         safe = safe.encode(encoding, "backslashreplace").decode(encoding)
         margin = " " * indent
