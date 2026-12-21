@@ -9,7 +9,7 @@ import pytest
 from covenant.core.exit_codes import UsageError
 from covenant.core.located_error import ConfigError
 from covenant.core.run_manifest import RunManifest
-from covenant.core.trace import MessageStep, Trace
+from covenant.core.trace import MessageStep, Trace, TraceStep
 from covenant.core.verdict import Verdict, VerdictStatus, broken, kept, undecided
 from covenant.core.verdicts_file import VerdictsFile
 from covenant.services.explain import explain_promise
@@ -33,6 +33,8 @@ promises:
     check: {type: contains, value: please}
 """
 
+VOW = "version: 1\nagent: {adapter: python, target: agent:run}\n"
+
 _MAKERS = {
     VerdictStatus.KEPT: kept,
     VerdictStatus.BROKEN: broken,
@@ -43,6 +45,7 @@ _MAKERS = {
 @pytest.fixture
 def project(tmp_path: Path) -> Path:
     (tmp_path / "charter.yaml").write_text(CHARTER, encoding="utf-8")
+    (tmp_path / "vow.yaml").write_text(VOW, encoding="utf-8")
     return tmp_path
 
 
@@ -250,4 +253,61 @@ def test_explain_promise_trace_without_the_deciding_step_raises(project: Path) -
     path.write_text(text, encoding="utf-8")
 
     with pytest.raises(UsageError, match="no step 7"):
+        explain_promise(project, PROMISE)
+
+
+def _store_long_trace(project: Path) -> None:
+    """A broken run of case `a` decided at step 9 of nine."""
+    _store(project, OLD, {"a": B})
+    steps: list[TraceStep] = [
+        MessageStep(step=n, role="user", content=f"q{n}") for n in range(1, 10)
+    ]
+    save_trace(project, OLD, "a", Trace(steps=steps))
+    path = run_dir(project, OLD) / "a.verdicts.yaml"
+    text = path.read_text(encoding="utf-8").replace("step: null", "step: 9")
+    path.write_text(text, encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    ("yaml", "env", "option", "shown"),
+    [
+        ("", {}, None, 4),
+        ("explain: {context_steps: 1}\n", {}, None, 2),
+        ("explain: {context_steps: 1}\n", {"COVENANT_EXPLAIN_CONTEXT_STEPS": "5"}, None, 6),
+        ("explain: {context_steps: 1}\n", {"COVENANT_EXPLAIN_CONTEXT_STEPS": "5"}, 0, 1),
+    ],
+)
+def test_explain_promise_context_steps_resolve_in_settings_order(
+    project: Path, yaml: str, env: dict[str, str], option: int | None, shown: int
+) -> None:
+    _store_long_trace(project)
+    (project / "vow.yaml").write_text(VOW + yaml, encoding="utf-8")
+
+    explanation = explain_promise(project, PROMISE, env=env, context_steps=option)
+
+    assert len(explanation.case_runs[0].evidence.steps) == shown
+
+
+@pytest.mark.parametrize(
+    ("yaml", "env", "option"),
+    [
+        ("explain: {context_steps: -1}\n", {}, None),
+        ("", {"COVENANT_EXPLAIN_CONTEXT_STEPS": "many"}, None),
+        ("", {}, -1),
+    ],
+)
+def test_explain_promise_bad_context_steps_raises_config_error(
+    project: Path, yaml: str, env: dict[str, str], option: int | None
+) -> None:
+    _store(project, OLD, {"a": B})
+    (project / "vow.yaml").write_text(VOW + yaml, encoding="utf-8")
+
+    with pytest.raises(ConfigError):
+        explain_promise(project, PROMISE, env=env, context_steps=option)
+
+
+def test_explain_promise_no_vow_yaml_raises_usage_error(project: Path) -> None:
+    (project / "vow.yaml").unlink()
+
+    with pytest.raises(UsageError, match="No vow.yaml"):
         explain_promise(project, PROMISE)

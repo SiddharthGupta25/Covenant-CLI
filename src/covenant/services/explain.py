@@ -9,19 +9,21 @@ promise (or the case asked for), the newest run that did is used instead.
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
 from covenant.core.charter_schema import Charter, Promise
 from covenant.core.exit_codes import UsageError
+from covenant.core.project_schema import ProjectConfig
 from covenant.core.validation import validate_model
 from covenant.core.verdict import VerdictStatus
 from covenant.core.verdicts_file import RecordedVerdict
 from covenant.core.yaml_loader import load_yaml_file
 from covenant.services.explain_evidence import Evidence, gather_evidence
 from covenant.services.explain_runs import StoredRun, find_run, list_run_ids, load_run
-from covenant.services.lint import CHARTER_FILE, SUPPORTED_VERSIONS
+from covenant.services.lint import CHARTER_FILE, SUPPORTED_VERSIONS, VOW_FILE
+from covenant.services.settings import resolve_settings
 from covenant.services.trial_store import load_trace, load_verdicts
 
 _VERDICTS_SUFFIX = ".verdicts.yaml"
@@ -75,6 +77,16 @@ def _load_promise(project_dir: Path, promise_id: str) -> Promise:
     raise UsageError(f"Unknown promise {promise_id!r}. {CHARTER_FILE} defines: {known}.")
 
 
+def _context_steps(project_dir: Path, env: Mapping[str, str], option: int | None) -> int:
+    """`explain.context_steps`: default, then `vow.yaml`, environment, command option."""
+    path = project_dir / VOW_FILE
+    if not path.is_file():
+        raise UsageError(f"No {VOW_FILE} in {project_dir}. Run `vow init` first.")
+    config = validate_model(load_yaml_file(path, VOW_FILE), ProjectConfig, SUPPORTED_VERSIONS)
+    settings = resolve_settings(config, env, {"explain.context_steps": option})
+    return settings.explain.context_steps
+
+
 def _case_run_order(case_run: str) -> tuple[str, int]:
     """Sort key that puts row `--2` of a `for_each` case before row `--10`."""
     case, separator, row = case_run.rpartition("--")
@@ -117,11 +129,11 @@ def _select(found: Sequence[_Judged]) -> tuple[VerdictStatus, tuple[_Judged, ...
     raise ValueError("found must not be empty")
 
 
-def _explain_run(run: StoredRun, judged: _Judged) -> ExplainedRun:
+def _explain_run(run: StoredRun, judged: _Judged, context_steps: int) -> ExplainedRun:
     path = run.directory / f"{judged.case_run}.yaml"
     trace = load_trace(path)
     try:
-        evidence = gather_evidence(trace, judged.verdict)
+        evidence = gather_evidence(trace, judged.verdict, context_steps)
     except ValueError as error:
         raise UsageError(f"{path} does not match its verdicts file: {error}") from error
     return ExplainedRun(judged.case_run, judged.connection_level, judged.verdict, evidence)
@@ -132,16 +144,22 @@ def explain_promise(
     promise_id: str,
     run_id: str | None = None,
     case_id: str | None = None,
+    *,
+    env: Mapping[str, str] | None = None,
+    context_steps: int | None = None,
 ) -> Explanation:
     """Select the case runs that explain `promise_id`.
 
     With `run_id` only that run is searched. `case_id` narrows to one case (all
-    its rows) or to one row such as `refund--2`. Raises `UsageError` (exit 3)
+    its rows) or to one row such as `refund--2`.
+    `env` is the process environment and `context_steps` the command option,
+    both layered over `vow.yaml`. Raises `UsageError` (exit 3)
     for an unknown promise, run or case or when there are no runs, and
     `ConfigError` (exit 3) for an invalid charter, manifest, verdicts or trace
     file; a trace without the verdict's step is a `UsageError`.
     """
     promise = _load_promise(project_dir, promise_id)
+    steps_before = _context_steps(project_dir, env or {}, context_steps)
     first = find_run(project_dir, run_id)
     searched = [first.run_id] if run_id is not None else list_run_ids(project_dir)
     case_seen = False
@@ -152,7 +170,7 @@ def explain_promise(
         found = _verdicts_on(files, promise_id)
         if found:
             status, chosen = _select(found)
-            case_runs = tuple(_explain_run(run, judged) for judged in chosen)
+            case_runs = tuple(_explain_run(run, judged, steps_before) for judged in chosen)
             return Explanation(promise, run, status, case_runs, fell_back=run != first)
     if case_id is not None and not case_seen:
         where = f"run {first.run_id}" if run_id is not None else "any stored run"

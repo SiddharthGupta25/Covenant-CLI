@@ -90,6 +90,13 @@ class Privacy(CovenantModel):
     reports_include_content: bool = False
 
 
+class ExplainConfig(CovenantModel):
+    """What `vow explain` shows."""
+
+    context_steps: int = Field(default=3, ge=0)
+    """How many trace steps before the deciding one are shown with it."""
+
+
 class JudgeConfig(CovenantModel):
     """Optional model judge; off by default."""
 
@@ -110,6 +117,7 @@ class ProjectConfig(CovenantModel):
     run: RunConfig = Field(default_factory=RunConfig)
     privacy: Privacy = Field(default_factory=Privacy)
     judge: JudgeConfig = Field(default_factory=JudgeConfig)
+    explain: ExplainConfig = Field(default_factory=ExplainConfig)
     plugins: list[str] = Field(default_factory=list)
     checks: dict[CheckName, CheckTarget] = Field(default_factory=dict)
     """The project's own checks, `local.<name>: module:function` (VL-16)."""
