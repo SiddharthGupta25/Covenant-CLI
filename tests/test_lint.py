@@ -597,3 +597,18 @@ def test_draft_lint_gate_warning_goes_to_stderr_and_exit_stays_zero(
     assert code == 0
     assert "must_kept_rate" in captured.err
     assert "must_kept_rate" not in captured.out
+
+
+@pytest.mark.parametrize("command", [["draft", "lint"], ["trial", "run"]])
+def test_invalid_redaction_pattern_exits_usage_error_before_anything_runs(
+    project: Path, capsys: pytest.CaptureFixture[str], command: list[str]
+) -> None:
+    config = (project / "vow.yaml").read_text(encoding="utf-8")
+    _write(project, "vow.yaml", config.replace("patterns: []", "patterns: ['(unclosed']"))
+
+    code = app_module.run([*command, str(project)])
+
+    captured = capsys.readouterr()
+    assert code == int(ExitCode.USAGE_ERROR)
+    assert "regular expression" in " ".join((captured.out + captured.err).split())
+    assert not (project / ".covenant" / "runs").exists()

@@ -7,9 +7,10 @@ values `vow init` writes.
 from __future__ import annotations
 
 import re
-from typing import Literal, Self
+from typing import Annotated, Literal, Self
 
-from pydantic import Field, model_validator
+from pydantic import AfterValidator, Field, model_validator
+from pydantic_core import PydanticCustomError
 
 from covenant.core.schema_base import CovenantModel
 from covenant.core.secrets import SecretRef
@@ -57,11 +58,24 @@ class RunConfig(CovenantModel):
     concurrency: int = Field(default=1, gt=0)
 
 
+def _compiles(pattern: str) -> str:
+    """Reject an invalid regular expression without echoing it (it may hold a secret)."""
+    try:
+        re.compile(pattern)
+    except (re.error, OverflowError) as exc:
+        raise PydanticCustomError(
+            "invalid_regex",
+            "Not a valid regular expression: {reason}.",
+            {"reason": str(exc), "fix": "Correct the pattern, or remove it."},
+        ) from exc
+    return pattern
+
+
 class Redaction(CovenantModel):
     """What is masked before anything is stored."""
 
     fields: list[str] = Field(default_factory=list)
-    patterns: list[str] = Field(default_factory=list)
+    patterns: list[Annotated[str, AfterValidator(_compiles)]] = Field(default_factory=list)
 
 
 class Privacy(CovenantModel):
