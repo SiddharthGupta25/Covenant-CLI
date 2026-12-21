@@ -269,7 +269,7 @@ Exit codes (`should` promises and `warn` rules are reported but never change the
 
 The report on stdout lists the broken verdicts first, then the undecided ones (`must_never`, then `must`, then `should`), then the promise, gate and run tables, then totals: runs (completed, agent errors and infrastructure failures counted apart), verdicts, and cost as token counts and seconds (no money amount). `--output json|yaml` prints the same data, with `broken`, `undecided`, `totals`, `gate` and `incomplete` keys. `--no-color` and `NO_COLOR` give plain text with no escape codes. The report makes no legal or regulatory compliance claim.
 
-**Interrupting a run.** Ctrl-C keeps every run that already finished (trace and verdicts are stored as each one ends), skips the rest and marks the run `incomplete` in `.covenant/runs/<run-id>/run.yaml` and in every output. An interrupted run never exits 0: it exits 1 if something is already broken, else 2. A process that dies without a chance to clean up leaves `run.yaml` saying `incomplete` as well.
+**Interrupting a run.** Ctrl-C keeps every run that already finished (trace and verdicts are stored as each one ends), skips the rest and marks the run `incomplete` in `.covenant/runs/<run-id>/run.yaml` and in every output. An interrupted run never exits 0: it exits 1 if something is already broken, else 2. A process that dies without a chance to clean up leaves `run.yaml` saying `incomplete` as well. The report does not wait for a synchronous agent's current call, which is cut off when the command exits, so a real (`live`) tool can be left part way through. An `async` agent is cancelled, so one that blocks the event loop still delays the report.
 
 Each run itself has a status:
 

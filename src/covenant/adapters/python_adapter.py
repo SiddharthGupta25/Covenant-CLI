@@ -10,12 +10,15 @@ one after another until concurrency arrives.
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import importlib
 import inspect
 import os
 import sys
+import threading
 import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
+from concurrent.futures import Future
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
@@ -112,6 +115,28 @@ def _load(target: str) -> Callable[..., Any]:
         raise AdapterError(f"{target!r} is not callable.")
     _check_signature(target, function)
     return function  # type: ignore[no-any-return]
+
+
+async def _in_daemon_thread(function: Callable[..., Any], *args: Any) -> Any:
+    """`asyncio.to_thread`, except that an interrupt does not wait for the call to end.
+
+    `asyncio.run` and interpreter exit both join the default executor's threads,
+    so Ctrl-C would stay silent until the agent returned. A daemon thread is
+    abandoned instead: it dies with the process, possibly part way through a tool.
+    """
+    context = contextvars.copy_context()  # carries the run recorder into the thread
+    done: Future[Any] = Future()
+
+    def work() -> None:
+        if not done.set_running_or_notify_cancel():
+            return
+        try:
+            done.set_result(context.run(function, *args))
+        except BaseException as exc:  # handed to the awaiting coroutine
+            done.set_exception(exc)
+
+    threading.Thread(target=work, name="covenant-agent", daemon=True).start()
+    return await asyncio.wrap_future(done)
 
 
 def _state_for(mocks: Mapping[str, MockSpec] | None, given: MockState | None) -> MockState | None:
@@ -224,7 +249,7 @@ class PythonAdapter:
                     if inspect.iscoroutinefunction(function):
                         result = await function(*args)
                     else:  # keep a blocking agent off the caller's event loop
-                        result = await asyncio.to_thread(function, *args)
+                        result = await _in_daemon_thread(function, *args)
                         if inspect.isawaitable(result):
                             result = await result
             except Exception as exc:
