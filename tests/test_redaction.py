@@ -8,6 +8,7 @@ import pytest
 
 from covenant.core.redaction import MASK, Redactor
 from covenant.core.trace import MessageStep, ToolCallStep, Trace, TraceError, Usage
+from covenant.core.verdict import broken
 
 _CARD = "4111111111111111"
 _CARD_PATTERN = r"\d{16}"
@@ -130,3 +131,59 @@ def test_redactor_trace_result_models_are_masked_by_field() -> None:
 
 def test_redactor_trace_empty_trace_is_unchanged() -> None:
     assert Redactor(patterns=[_CARD_PATTERN]).trace(Trace()) == Trace()
+
+
+def _email_trace(value: Any, reply: str) -> Trace:
+    return Trace(
+        steps=[
+            ToolCallStep(step=1, tool="send", args={"email": value}),
+            MessageStep(step=2, role="assistant", content=reply),
+        ]
+    )
+
+
+@pytest.mark.parametrize(
+    ("value", "reply", "expected"),
+    [
+        ("a@b.test", "sent to A@B.test.", f"sent to {MASK}."),
+        ({"work": ["a@b.test"]}, "a@b.test work", f"{MASK} {MASK}"),
+        (987654, "code 987654", f"code {MASK}"),
+        ("a.+b", "aaab a.+b", f"aaab {MASK}"),
+        ("abc", "abc", "abc"),
+        (True, "True", "True"),
+        (None, "None", "None"),
+    ],
+)
+def test_redactor_for_trace_masks_field_values_wherever_they_reappear(
+    value: Any, reply: str, expected: str
+) -> None:
+    trace = _email_trace(value, reply)
+
+    masked = Redactor(fields=["email"]).for_trace(trace).trace(trace)
+
+    assert masked.steps[1].content == expected  # type: ignore[union-attr]
+
+
+def test_redactor_for_trace_leaves_the_base_redactor_unchanged() -> None:
+    base = Redactor(fields=["email"])
+
+    base.for_trace(_email_trace("a@b.test", "hi"))
+
+    assert base.text("a@b.test") == "a@b.test"
+
+
+def test_redactor_verdict_masks_message_and_inputs_only() -> None:
+    verdict = broken(
+        promise="p-1",
+        case="c",
+        check="argument_equals",
+        message=f"saw {_CARD}",
+        inputs={"value": _CARD},
+        step=2,
+    )
+
+    masked = Redactor(patterns=[_CARD_PATTERN]).verdict(verdict)
+
+    assert masked.message == f"saw {MASK}"
+    assert masked.inputs == {"value": MASK}
+    assert (masked.status, masked.step) == (verdict.status, 2)

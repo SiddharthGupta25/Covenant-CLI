@@ -1,15 +1,17 @@
 """`vow trial run`: select, expand, run, judge and store the cases of a project (#28, #29).
 
 Each run's trace is stored, then the promises its case tests are checked and the
-verdicts stored next to it. The summary says whether each run completed, failed
-for an infrastructure reason, or completed with the agent raising, and gives each
-promise's combined status. No gate yet: the exit code follows the required promises.
+verdicts stored next to it. Checks judge the raw trace; everything stored or
+returned in the summary is redacted first (`privacy.redact`). The summary says
+whether each run completed, failed for an infrastructure reason, or completed
+with the agent raising, and gives each promise's combined status. No gate yet:
+the exit code follows the required promises.
 """
 
 from __future__ import annotations
 
 import asyncio
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
 from typing import Literal
@@ -21,6 +23,7 @@ from covenant.core.exit_codes import ExitCode, UsageError
 from covenant.core.gate_eval import GateResult, PromiseOutcome, evaluate_gate
 from covenant.core.gate_schema import Gate
 from covenant.core.project_schema import ProjectConfig
+from covenant.core.redaction import Redactor
 from covenant.core.run_manifest import RunManifest
 from covenant.core.trace import Usage
 from covenant.core.validation import validate_model
@@ -222,6 +225,8 @@ class TrialPlan:
     """True when `vow.yaml` lists `tools:`, so the agent is expected to record its calls."""
     gate: Gate | None = None
     """The validated `gate.yaml`, or None when the project has none."""
+    redactor: Redactor = field(default_factory=Redactor)
+    """The `privacy.redact` rules from `vow.yaml`."""
 
     @property
     def live_cases(self) -> tuple[str, ...]:
@@ -268,6 +273,7 @@ def plan_trial(root: Path, selector: CaseSelector) -> TrialPlan:
         selector.is_empty,
         declares_tools=bool(config.tools),
         gate=gate,
+        redactor=Redactor(config.privacy.redact.fields, config.privacy.redact.patterns),
     )
 
 
@@ -332,10 +338,16 @@ class _Recorder:
             )
 
     def record(self, result: CaseResult) -> None:
-        """Store a finished run's trace and verdicts and keep its summary."""
+        """Store a finished run's trace and verdicts and keep its summary, all redacted."""
         run_id = self.claim()
         case_run = result.run.run_id
-        save_trace(self._dir, run_id, case_run, result.trace)
+        redactor = self._plan.redactor.for_trace(result.trace)
+        masked = replace(
+            result,
+            trace=redactor.trace(result.trace),
+            failure=None if result.failure is None else redactor.text(result.failure),
+        )
+        save_trace(self._dir, run_id, case_run, masked.trace)
         verdicts = evaluate_run(
             promises=self._promises,
             tests=result.run.case.model.tests,
@@ -345,6 +357,7 @@ class _Recorder:
             finished=result.failure is None,
             registry=self._checks,
         )
+        verdicts = [redactor.verdict(v) for v in verdicts]  # judged raw, stored masked
         save_verdicts(
             self._dir,
             VerdictsFile.of(
@@ -356,7 +369,7 @@ class _Recorder:
             ),
         )
         self.verdicts.extend(verdicts)
-        self.summaries.append(_summarise(result, run_id, tuple(verdicts)))
+        self.summaries.append(_summarise(masked, run_id, tuple(verdicts)))
         self._write_manifest("incomplete")
 
     def finish(self, *, complete: bool, claim: bool) -> None:
@@ -405,7 +418,7 @@ def execute_trial(
         directory=run_dir(Path(), run_id).as_posix(),
         cases=tuple(recorder.summaries),
         live_cases=plan.live_cases,
-        aborted=report.aborted,
+        aborted=None if report.aborted is None else plan.redactor.text(report.aborted),
         exit_code=trial_exit_code(
             statuses,
             infrastructure_failed=report.exit_code is ExitCode.ENVIRONMENT_FAILURE,
