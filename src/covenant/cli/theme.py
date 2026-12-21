@@ -1,48 +1,54 @@
-"""Visual identity: palette, wordmark and verdict badges.
+"""Visual identity: palette, logo and verdict badges.
 
 Presentation only. Nothing here is written to stdout in json or yaml mode.
 """
 
 from __future__ import annotations
 
-from rich import box
-from rich.console import RenderableType
-from rich.panel import Panel
 from rich.text import Text
 
-_BOX_PADDING = (0, 2)  # no vertical padding, two columns either side
-
-ACCENT = "bright_magenta"
+# The brand amber of the logo files in `docs/assets/`.
+BRAND = "#f2b84b"
+ACCENT = BRAND
 MUTED = "grey50"
 KEPT = "green"
 BROKEN = "red"
 UNDECIDED = "yellow"
 TAGLINE = "Test the vows your agents make."
 
-# Six-row block letters spelling "COVENANT"; the box-drawing characters form the drop shadow.
-_LETTERS: tuple[tuple[str, ...], ...] = (
-    (" ██████╗", "██╔════╝", "██║     ", "██║     ", "╚██████╗", " ╚═════╝"),
-    (" ██████╗ ", "██╔═══██╗", "██║   ██║", "██║   ██║", "╚██████╔╝", " ╚═════╝ "),
-    ("██╗   ██╗", "██║   ██║", "██║   ██║", "╚██╗ ██╔╝", " ╚████╔╝ ", "  ╚═══╝  "),
-    ("███████╗", "██╔════╝", "█████╗  ", "██╔══╝  ", "███████╗", "╚══════╝"),
-    ("███╗   ██╗", "████╗  ██║", "██╔██╗ ██║", "██║╚██╗██║", "██║ ╚████║", "╚═╝  ╚═══╝"),
-    (" █████╗ ", "██╔══██╗", "███████║", "██╔══██║", "██║  ██║", "╚═╝  ╚═╝"),
-    ("███╗   ██╗", "████╗  ██║", "██╔██╗ ██║", "██║╚██╗██║", "██║ ╚████║", "╚═╝  ╚═══╝"),
-    ("████████╗", "╚══██╔══╝", "   ██║   ", "   ██║   ", "   ██║   ", "   ╚═╝   "),
+WORDMARK = "C O V E N A N T"
+MOTTO = "promises, kept."
+
+# The logo mark, a hexagon with a "C" and a check mark cut out, drawn with half blocks.
+MARK = "\n".join(
+    (
+        "      ▄███▄      ",
+        "  ▄▄█████████▄▄  ",
+        "▄████▀     ▀████▄",
+        "███▀ ▄█████▄▄████",
+        "███ ▄█▀██▀ ██████",
+        "███ ▀█   ▄███████",
+        "███▄ ▀█████▀▀████",
+        "▀████▄     ▄████▀",
+        "  ▀▀█████████▀▀  ",
+        "      ▀███▀      ",
+    )
 )
-# One colour per letter: a candy rainbow from hot pink through orange, yellow and mint to sky blue.
-_LETTER_COLOURS = (
-    "#ff3d81",
-    "#ff6b35",
-    "#ffb627",
-    "#f4e04d",
-    "#7bed9f",
-    "#2ee6c5",
-    "#38b6ff",
-    "#a66bff",
+# The same mark in 7 rows, for short terminals.
+SMALL_MARK = "\n".join(
+    (
+        "   ▄▄███▄▄   ",
+        "▄███▀▀▀▀▀███▄",
+        "███ ▄███▄▄███",
+        "██ █▀▀▀ ▄████",
+        "███ ▀███▀▀███",
+        "▀███▄▄▄▄▄███▀",
+        "   ▀▀███▀▀   ",
+    )
 )
+_LOCKUP_GAP = " " * 4
 # Colours of the shimmer at the leading edge of the startup reveal, newest character first.
-_SHIMMER = ("bold bright_white", "bold bright_cyan", "cyan", "bright_blue")
+_SHIMMER = ("bold bright_white", "bold #ffe3a8", "#ffd27a", "#b98a32")
 _REVEAL_STAGGER = 2  # columns each row lags behind the one above, giving a diagonal sweep
 
 _STATUS_GLYPHS = {"pass": "✔", "warn": "!", "fail": "✘"}
@@ -56,35 +62,24 @@ _VERDICTS: dict[str, tuple[str, str, str]] = {
 }
 
 
-def wordmark() -> Text:
-    """The six-row "COVENANT" block-letter logo, one gradient colour per letter.
-
-    Solid blocks are bold; the box-drawing shadow is dimmed to give the letters depth.
-    """
-    text = Text()
-    for row in range(len(_LETTERS[0])):
-        for letter, colour in zip(_LETTERS, _LETTER_COLOURS, strict=True):
-            for char in letter[row]:
-                if char == "█":
-                    text.append(char, style=f"bold {colour}")
-                else:
-                    text.append(char, style=f"dim {colour}" if char != " " else None)
-        if row < len(_LETTERS[0]) - 1:
-            text.append("\n")
-    return text
-
-
 def logo_header(subtitle: str) -> Text:
-    """The wordmark with `subtitle` on its own muted row underneath."""
-    text = wordmark()
-    text.append("\n")
-    text.append(subtitle, style=MUTED)
+    """The mark with the wordmark, motto and muted `subtitle` to its right."""
+    beside = {3: (WORDMARK, "bold"), 4: (MOTTO, MUTED), 6: (subtitle, MUTED)}
+    text = Text()
+    for row, art in enumerate(MARK.split("\n")):
+        if row:
+            text.append("\n")
+        text.append(art, style=BRAND)
+        if row in beside:
+            label, style = beside[row]
+            text.append(_LOCKUP_GAP)
+            text.append(label, style=style)
     return text
 
 
 def banner(version: str) -> Text:
-    """Startup banner: logo header with the tagline and version."""
-    return logo_header(f"{TAGLINE}  v{version}")
+    """Startup banner: the logo lockup with the version."""
+    return logo_header(f"v{version}")
 
 
 def banner_frame(version: str, progress: float) -> Text:
@@ -109,28 +104,6 @@ def banner_frame(version: str, progress: float) -> Text:
         if row < len(lines) - 1:
             frame.append("\n")
     return frame
-
-
-def boxed(content: RenderableType, *, width: int | None = None) -> Panel:
-    """Wrap `content` in a rounded, accent-coloured border.
-
-    Pass `width` to pin the box size (animation frames need a stable frame);
-    otherwise it shrinks to fit. Rich caps it at the terminal width either way.
-    """
-    return Panel(
-        content,
-        box=box.ROUNDED,
-        border_style=ACCENT,
-        padding=_BOX_PADDING,
-        expand=width is not None,  # Rich only honours a pinned width when expanding
-        width=width,
-    )
-
-
-def boxed_width(content: Text) -> int:
-    """Width of the box `boxed` draws around `content`: widest line plus padding and border."""
-    inner = max(line.cell_len for line in content.split("\n"))
-    return inner + 2 * _BOX_PADDING[1] + 2
 
 
 def status_glyph(status: str) -> str:

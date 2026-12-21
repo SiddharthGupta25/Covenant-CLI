@@ -34,9 +34,9 @@ from covenant.cli.tui.results import has_report, preview_init, render
 from covenant.cli.tui.status import HomeStatus, load_home_status
 from covenant.cli.tui.transcript import Load, Transcript, local_report
 
-# Home screen: below FULL_HEIGHT the shield is half height; below SMALL_HEIGHT it is hidden.
-FULL_HEIGHT = 29
-SMALL_HEIGHT = 23
+# Home screen: below FULL_HEIGHT the logo is smaller; below SMALL_HEIGHT it is hidden.
+FULL_HEIGHT = 28
+SMALL_HEIGHT = 24
 
 # The unprefixed rules are the layout with output; `.home` is the opening screen.
 _CSS = f"""
@@ -104,7 +104,7 @@ class VowApp(App[None]):
 
     It opens on the centred home screen. The first command that has output moves
     the wordmark to the top left and the input box to the bottom, for good. There
-    the shield is gone, and typing `/` lists the matching commands under the input.
+    the logo is gone, and typing `/` lists the matching commands under the input.
 
     One command runs at a time. While a question is open the input box is
     disabled and only `y` agrees, so a second Enter never does.

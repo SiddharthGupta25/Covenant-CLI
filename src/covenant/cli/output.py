@@ -24,8 +24,6 @@ from covenant.cli.theme import (
     UNDECIDED,
     banner,
     banner_frame,
-    boxed,
-    boxed_width,
     spinner_frame,
     status_glyph,
     verdict_badge,
@@ -217,15 +215,13 @@ class Printer:
         if animate and not self.settings.color_disabled:
             self._animate_banner()
         else:
-            self._err.print(boxed(banner(__version__)))
+            self._err.print(banner(__version__))
         self._err.print()
 
     def _animate_banner(self) -> None:
-        """Play the reveal on stderr; ends on exactly the static boxed banner."""
-        width = boxed_width(banner(__version__))
+        """Play the reveal on stderr; ends on exactly the static banner."""
         frames = (
-            boxed(banner_frame(__version__, step / _REVEAL_FRAMES), width=width)
-            for step in range(_REVEAL_FRAMES + 1)
+            banner_frame(__version__, step / _REVEAL_FRAMES) for step in range(_REVEAL_FRAMES + 1)
         )
         play(self._err, frames, delay=_FRAME_DELAY, sleep=self._sleep)
 

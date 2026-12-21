@@ -398,7 +398,7 @@ def test_init_first_run_on_terminal_plays_animated_banner(
 
     err = capsys.readouterr().err
     assert _ERASE_LINE in err
-    assert "Test the vows" in err
+    assert "promises, kept." in err
 
 
 def test_init_rerun_on_terminal_shows_static_banner(
@@ -411,4 +411,4 @@ def test_init_rerun_on_terminal_shows_static_banner(
 
     err = capsys.readouterr().err
     assert _ERASE_LINE not in err
-    assert "Test the vows" in err
+    assert "promises, kept." in err

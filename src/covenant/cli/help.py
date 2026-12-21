@@ -11,7 +11,7 @@ from rich.text import Text
 from typer.core import TyperCommand, TyperGroup
 
 from covenant import __version__
-from covenant.cli.theme import ACCENT, MUTED, boxed, logo_header
+from covenant.cli.theme import ACCENT, MUTED, logo_header
 
 _INDENT = 2
 
@@ -74,7 +74,7 @@ def render_help(command: Any, ctx: Any, console: Console | None = None) -> None:
     is_root = ctx.parent is None
     parts: list[RenderableType] = []
     if is_root:
-        parts.append(boxed(logo_header(f"v{__version__}")))
+        parts.append(logo_header(f"v{__version__}"))
     parts.append(Text(""))
     if command.help:
         parts += [Text(command.help.strip().splitlines()[0]), Text("")]

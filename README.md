@@ -405,7 +405,7 @@ Type a command in the input box:
 
 **Keys.** Enter runs, Tab completes, Esc cancels a running command, PgUp/PgDn or the mouse wheel scroll earlier output, and Ctrl-C quits.
 
-**Layout.** It opens with the logo, input box and command list centred (under 29 rows the logo is drawn at half height, and under 23 it is hidden). The first command that runs drops the logo and moves the wordmark to the top left, with output scrolling in the middle and the input box at the bottom. There, typing `/` lists the matching commands: up/down to choose, Tab to fill in, Enter to run, Esc to close.
+**Layout.** It opens with the logo, input box and command list centred (under 28 rows the logo is drawn smaller, and under 24 it is hidden). The first command that runs drops the logo and moves the wordmark to the top left, with output scrolling in the middle and the input box at the bottom. There, typing `/` lists the matching commands: up/down to choose, Tab to fill in, Enter to run, Esc to close.
 
 `--no-color` and `NO_COLOR` give a monochrome screen. Exit 3 without the `tui` extra, without an interactive terminal, or with `--output json|yaml`.
 
