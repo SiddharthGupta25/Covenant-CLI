@@ -1,0 +1,123 @@
+"""The home screen, driven headlessly through Textual's test pilot."""
+
+from __future__ import annotations
+
+import asyncio
+
+import pytest
+from textual.filter import Monochrome
+from textual.widgets import Input, Static
+
+from covenant.cli.tui.app import VowApp
+from covenant.cli.tui.status import HomeStatus
+
+_STATUS = HomeStatus(project="support-bot", level=2, note="")
+
+
+@pytest.fixture(autouse=True)
+def _colour_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("NO_COLOR", raising=False)
+
+
+def _screen_text(app: VowApp) -> str:
+    """The characters on screen, row by row."""
+    strips = app.screen._compositor.render_strips()
+    return "\n".join(strip.text for strip in strips)
+
+
+def _render(app: VowApp, size: tuple[int, int]) -> str:
+    async def scenario() -> str:
+        async with app.run_test(size=size) as pilot:
+            await pilot.pause()
+            return _screen_text(app)
+
+    return asyncio.run(scenario())
+
+
+def test_home_screen_shows_every_part_of_the_design() -> None:
+    text = _render(VowApp(_STATUS), (120, 45))
+
+    for expected in (
+        "████            ████",
+        "C O V E N A N T",
+        "promises, kept.",
+        "/doctor",
+        "/lint",
+        "/init",
+        "/trial run",
+        "/theme",
+        "undecided is never a pass.",
+        "support-bot",
+        "L2 traced",
+        "offline",
+        "ctrl+c quit",
+    ):
+        assert expected in text
+    assert "vow connect" not in text
+
+
+def test_home_screen_at_80x24_drops_the_shield_and_keeps_the_rest() -> None:
+    text = _render(VowApp(_STATUS), (80, 24))
+
+    assert "██" not in text
+    for expected in ("C O V E N A N T", "/theme", "never a pass", "L2 traced", "ctrl+c quit"):
+        assert expected in text
+
+
+def test_home_screen_shows_a_project_name_literally() -> None:
+    status = HomeStatus(project="[red]bot[/]", level=None, note="no runs yet")
+
+    text = _render(VowApp(status), (120, 45))
+
+    assert "[red]bot[/]" in text
+    assert "no runs yet" in text
+
+
+def test_input_is_inactive_and_ctrl_c_quits_cleanly() -> None:
+    async def scenario() -> tuple[bool, int | None]:
+        app = VowApp(_STATUS)
+        async with app.run_test() as pilot:
+            disabled = app.query_one("#prompt", Input).disabled
+            await pilot.press("ctrl+c")
+            await pilot.pause()
+        assert not app.is_running
+        return disabled, app.return_code
+
+    disabled, return_code = asyncio.run(scenario())
+
+    assert disabled
+    assert return_code in (None, 0)
+
+
+@pytest.mark.parametrize(
+    ("no_color_flag", "env", "monochrome"),
+    [(False, None, False), (True, None, True), (False, "1", True), (True, "1", True)],
+)
+def test_colour_is_removed_by_the_flag_or_the_environment(
+    monkeypatch: pytest.MonkeyPatch, no_color_flag: bool, env: str | None, monochrome: bool
+) -> None:
+    if env is not None:
+        monkeypatch.setenv("NO_COLOR", env)
+
+    async def scenario() -> tuple[int, set[bool]]:
+        app = VowApp(_STATUS, no_color=no_color_flag)
+        async with app.run_test(size=(120, 45)) as pilot:
+            await pilot.pause()
+            app.query_one("#logo", Static)
+            filters = [f for f in app._filters if isinstance(f, Monochrome)]
+            background = app.screen.styles.background
+            grey: set[bool] = set()
+            for strip in app.screen._compositor.render_strips():
+                for colour_filter in filters:
+                    strip = strip.apply_filter(colour_filter, background)
+                for segment in strip:
+                    style = segment.style
+                    if style and style.color and style.color.triplet:
+                        red, green, blue = style.color.triplet
+                        grey.add(red == green == blue)
+            return len(filters), grey
+
+    count, grey = asyncio.run(scenario())
+
+    assert count == int(monochrome)
+    assert (False not in grey) is monochrome

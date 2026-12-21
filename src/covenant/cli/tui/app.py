@@ -1,0 +1,73 @@
+"""The Textual application: the home screen.
+
+Import this module only after checking that Textual is installed.
+"""
+
+from __future__ import annotations
+
+from textual.app import App, ComposeResult
+from textual.binding import Binding
+from textual.containers import Center, Vertical
+from textual.events import Resize
+from textual.filter import Monochrome
+from textual.widgets import Input, Static
+
+from covenant.cli.tui import art
+from covenant.cli.tui.status import HomeStatus
+
+# Below this height the shield is hidden, so the rest fits an 80x24 terminal.
+FULL_HEIGHT = 34
+
+_CSS = f"""
+Screen {{ background: {art.BACKGROUND}; color: {art.FOREGROUND}; }}
+#home {{ height: 1fr; align: center middle; }}
+#home Center {{ height: auto; }}
+#home Static {{ width: auto; }}
+#logo {{ color: {art.ACCENT}; margin-bottom: 1; }}
+#title {{ margin-bottom: 1; }}
+#prompt {{
+    width: 64; max-width: 90%; height: 3; margin-bottom: 1;
+    background: {art.BACKGROUND}; border: round {art.ACCENT};
+}}
+#hint {{ color: {art.MUTED}; margin-top: 1; }}
+#status, #keys {{ height: 1; padding: 0 1; }}
+#keys {{ margin-top: 1; }}
+.compact #logo {{ display: none; }}
+.compact #keys {{ margin-top: 0; }}
+"""
+
+
+class VowApp(App[None]):
+    """The home screen. Commands are not run yet, so the input is inactive."""
+
+    TITLE = "covenant"
+    CSS = _CSS
+    ENABLE_COMMAND_PALETTE = False
+    BINDINGS = [Binding("ctrl+c", "quit", "quit", priority=True)]
+
+    def __init__(self, status: HomeStatus, *, no_color: bool = False) -> None:
+        super().__init__()
+        self._status = status
+        # Textual already honours `NO_COLOR`; this covers `--no-color`.
+        if no_color and not self.no_color:
+            self.no_color = True
+            self._filters.append(Monochrome())
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="home"):
+            yield Center(Static(art.LOGO, id="logo"))
+            yield Center(Static(art.title(), id="title"))
+            yield Center(Input(placeholder=art.PROMPT, id="prompt", disabled=True))
+            yield Center(Static(art.command_list(), id="commands"))
+            yield Center(Static(art.HINT, id="hint"))
+        status = self._status
+        yield Static(
+            art.status_bar(
+                status.project, status.level_label, level_known=status.level is not None
+            ),
+            id="status",
+        )
+        yield Static(art.key_footer(), id="keys")
+
+    def on_resize(self, event: Resize) -> None:
+        self.screen.set_class(event.size.height < FULL_HEIGHT, "compact")
