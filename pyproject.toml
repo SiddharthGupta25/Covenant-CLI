@@ -15,12 +15,18 @@ dependencies = [
 [project.scripts]
 vow = "covenant.cli.app:main"
 
+[project.optional-dependencies]
+tui = [
+    "textual>=8.2.8",
+]
+
 [dependency-groups]
 dev = [
     "ruff>=0.5",
     "mypy>=1.10",
     "pytest>=8",
     "types-jsonschema>=4.26.0.20261006",
+    "textual>=8.2.8",
 ]
 
 [build-system]
