@@ -5,6 +5,7 @@ Import this module only after checking that Textual is installed.
 
 from __future__ import annotations
 
+from functools import partial
 from pathlib import Path
 
 from rich.text import Text
@@ -16,9 +17,10 @@ from textual.filter import Monochrome
 from textual.widgets import Input, Static
 
 from covenant.cli.tui import art
-from covenant.cli.tui.commands import Rejected, complete, parse
+from covenant.cli.tui.commands import DOCTOR_CONNECT, Command, Rejected, complete, parse
+from covenant.cli.tui.connect_run import connect_warning, resolve_trace_path, run_connect
 from covenant.cli.tui.results import has_report
-from covenant.cli.tui.screens import ResultScreen
+from covenant.cli.tui.screens import ConfirmScreen, ResultScreen, local_report
 from covenant.cli.tui.status import HomeStatus
 
 # Below FULL_HEIGHT the shield is drawn at half height; below SMALL_HEIGHT it is hidden.
@@ -61,7 +63,7 @@ class CommandInput(Input):
 
 
 class VowApp(App[None]):
-    """The home screen. `/doctor` and `/lint` run; the rest are only recognised."""
+    """The home screen. The doctor and lint commands run; the rest are only recognised."""
 
     TITLE = "covenant"
     CSS = _CSS
@@ -106,10 +108,29 @@ class VowApp(App[None]):
         parsed = parse(event.value)
         if isinstance(parsed, Rejected):
             self._say(parsed.message)
+        elif parsed.name == DOCTOR_CONNECT.name:
+            self._ask_to_connect(parsed)
         elif has_report(parsed):
-            self.push_screen(ResultScreen(parsed, self._root), self._clear_input)
+            screen = ResultScreen(parsed.name, local_report(parsed, self._root))
+            self.push_screen(screen, self._clear_input)
         else:
             self._say(f"{parsed.name} is not built yet.")
+
+    def _ask_to_connect(self, command: Command) -> None:
+        """Check the trace path, then run the agent only if the user agrees."""
+        try:
+            trace = resolve_trace_path(self._root, command.argument) if command.argument else None
+        except ValueError as exc:
+            self._say(str(exc))
+            return
+        self.push_screen(ConfirmScreen(connect_warning(trace)), partial(self._connect, trace))
+
+    def _connect(self, trace: Path | None, confirmed: bool | None) -> None:
+        if not confirmed:
+            self._say("Not run.")
+            return
+        load = partial(run_connect, self._root, trace, no_color=self.no_color)
+        self.push_screen(ResultScreen(DOCTOR_CONNECT.name, load), self._clear_input)
 
     def _clear_input(self, result: None) -> None:
         self.screen_stack[0].query_one(CommandInput).value = ""

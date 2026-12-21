@@ -89,6 +89,12 @@ def result_footer() -> Text:
     )
 
 
+def confirm_footer() -> Text:
+    """The keys that answer a confirmation."""
+    key = f"bold {ACCENT}"
+    return Text.assemble(("y", key), (" run  ", MUTED), ("n/esc", key), (" cancel", MUTED))
+
+
 def key_footer() -> Text:
     """Only keys that do something are listed."""
     key = f"bold {ACCENT}"
