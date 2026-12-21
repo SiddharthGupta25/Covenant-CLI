@@ -6,13 +6,48 @@ import importlib
 import os
 import sys
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, redirect_stdout, suppress
 from pathlib import Path
+from typing import TextIO
+
+
+def _flush(stream: TextIO | None) -> None:
+    """Write out what is buffered. A stream that is missing or closed has nothing to keep."""
+    if stream is not None:
+        with suppress(OSError, ValueError):
+            stream.flush()
+
+
+@contextmanager
+def _stdout_to_stderr() -> Iterator[None]:
+    """Send everything written to stdout to stderr, so stdout holds only our results.
+
+    `print` goes through `sys.stdout`; child processes, C extensions and
+    `sys.__stdout__` write to file descriptor 1, so both are redirected.
+    """
+    _flush(sys.stdout)
+    _flush(sys.__stdout__)
+    saved: int | None = None
+    try:
+        saved = os.dup(1)
+        os.dup2(2, 1)
+    except OSError:  # no usable stdout or stderr descriptor: only `sys.stdout` moves
+        pass
+    try:
+        with redirect_stdout(sys.stderr):
+            yield
+    finally:
+        _flush(sys.__stdout__)  # while descriptor 1 still points at stderr
+        if saved is not None:
+            os.dup2(saved, 1)
+            os.close(saved)
 
 
 @contextmanager
 def isolated_process_state(project_dir: Path) -> Iterator[None]:
     """Run inside `project_dir`, then put cwd, environment, path and modules back.
+
+    What the code writes to stdout goes to stderr.
 
     The state is process-wide, so two of these must not overlap.
     """
@@ -25,7 +60,8 @@ def isolated_process_state(project_dir: Path) -> Iterator[None]:
     try:
         # A module written after an earlier import would otherwise be missed.
         importlib.invalidate_caches()
-        yield
+        with _stdout_to_stderr():
+            yield
     finally:
         os.chdir(cwd)
         os.environ.clear()
