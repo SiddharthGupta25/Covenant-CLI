@@ -35,6 +35,7 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/covenant"]
+exclude = ["src/covenant/cli/tui/tests"]
 
 [tool.ruff]
 line-length = 100
@@ -49,4 +50,4 @@ files = ["src", "tests"]
 plugins = ["pydantic.mypy"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["tests", "src/covenant/cli/tui/tests"]
