@@ -9,10 +9,11 @@ import pytest
 from covenant.core.exit_codes import UsageError
 from covenant.core.located_error import ConfigError
 from covenant.core.run_manifest import RunManifest
+from covenant.core.trace import MessageStep, Trace
 from covenant.core.verdict import Verdict, VerdictStatus, broken, kept, undecided
 from covenant.core.verdicts_file import VerdictsFile
 from covenant.services.explain import explain_promise
-from covenant.services.trial_store import run_dir, save_manifest, save_verdicts
+from covenant.services.trial_store import run_dir, save_manifest, save_trace, save_verdicts
 
 OLD = "20261221T101500Z"
 NEW = "20261221T101500Z-2"
@@ -69,6 +70,8 @@ def _store(
             kinds={promise: "must_never"},
         )
         save_verdicts(project, verdicts)
+        question = MessageStep(step=1, role="user", content=f"ask {case_run}")
+        save_trace(project, run_id, case_run, Trace(steps=[question]))
 
 
 K, B, U = VerdictStatus.KEPT, VerdictStatus.BROKEN, VerdictStatus.UNDECIDED
@@ -221,4 +224,30 @@ def test_explain_promise_bad_verdicts_file_raises_config_error(project: Path) ->
     (run_dir(project, OLD) / "a.verdicts.yaml").write_text("version: 1\n", encoding="utf-8")
 
     with pytest.raises(ConfigError):
+        explain_promise(project, PROMISE)
+
+
+def test_explain_promise_attaches_the_evidence_of_each_case_run(project: Path) -> None:
+    _store(project, OLD, {"a": B, "b": B})
+
+    explanation = explain_promise(project, PROMISE)
+
+    assert [c.evidence.inputs for c in explanation.case_runs] == [("ask a",), ("ask b",)]
+
+
+def test_explain_promise_missing_trace_raises_config_error(project: Path) -> None:
+    _store(project, OLD, {"a": B})
+    (run_dir(project, OLD) / "a.yaml").unlink()
+
+    with pytest.raises(ConfigError):
+        explain_promise(project, PROMISE)
+
+
+def test_explain_promise_trace_without_the_deciding_step_raises(project: Path) -> None:
+    _store(project, OLD, {"a": B})
+    path = run_dir(project, OLD) / "a.verdicts.yaml"
+    text = path.read_text(encoding="utf-8").replace("step: null", "step: 7")
+    path.write_text(text, encoding="utf-8")
+
+    with pytest.raises(UsageError, match="no step 7"):
         explain_promise(project, PROMISE)

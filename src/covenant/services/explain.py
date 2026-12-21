@@ -1,6 +1,6 @@
 """Choose what `vow explain <promise-id>` shows (VL-92, VL-98, VL-99).
 
-Reads `charter.yaml` and the stored verdict files only, and never imports or
+Reads `charter.yaml` and the stored trace and verdict files only, and never imports or
 calls the agent. Every `broken` case run of the promise is shown, else every
 `undecided` one, else the `kept` ones. When the latest run did not test the
 promise (or the case asked for), the newest run that did is used instead.
@@ -19,21 +19,32 @@ from covenant.core.validation import validate_model
 from covenant.core.verdict import VerdictStatus
 from covenant.core.verdicts_file import RecordedVerdict
 from covenant.core.yaml_loader import load_yaml_file
+from covenant.services.explain_evidence import Evidence, gather_evidence
 from covenant.services.explain_runs import StoredRun, find_run, list_run_ids, load_run
 from covenant.services.lint import CHARTER_FILE, SUPPORTED_VERSIONS
-from covenant.services.trial_store import load_verdicts
+from covenant.services.trial_store import load_trace, load_verdicts
 
 _VERDICTS_SUFFIX = ".verdicts.yaml"
 _SHOWN_FIRST = (VerdictStatus.BROKEN, VerdictStatus.UNDECIDED, VerdictStatus.KEPT)
 
 
 @dataclass(frozen=True)
-class ExplainedRun:
-    """One case run's verdict on the promise."""
+class _Judged:
+    """A stored verdict on the promise, before its trace is read."""
 
     case_run: str
     connection_level: int
     verdict: RecordedVerdict
+
+
+@dataclass(frozen=True)
+class ExplainedRun:
+    """One case run's verdict on the promise and what in its trace supports it."""
+
+    case_run: str
+    connection_level: int
+    verdict: RecordedVerdict
+    evidence: Evidence
 
 
 @dataclass(frozen=True)
@@ -85,25 +96,35 @@ def _case_runs(run: StoredRun, case_id: str | None) -> list[tuple[str, Path]]:
     )
 
 
-def _verdicts_on(files: Sequence[tuple[str, Path]], promise_id: str) -> list[ExplainedRun]:
-    explained: list[ExplainedRun] = []
+def _verdicts_on(files: Sequence[tuple[str, Path]], promise_id: str) -> list[_Judged]:
+    judged: list[_Judged] = []
     for case_run, path in files:
         stored = load_verdicts(path)
-        explained.extend(
-            ExplainedRun(case_run, stored.connection_level, verdict)
+        judged.extend(
+            _Judged(case_run, stored.connection_level, verdict)
             for verdict in stored.verdicts
             if verdict.promise == promise_id
         )
-    return explained
+    return judged
 
 
-def _select(found: Sequence[ExplainedRun]) -> tuple[VerdictStatus, tuple[ExplainedRun, ...]]:
+def _select(found: Sequence[_Judged]) -> tuple[VerdictStatus, tuple[_Judged, ...]]:
     """The most serious status among `found` (not empty) and the case runs that have it."""
     for status in _SHOWN_FIRST:
         chosen = tuple(e for e in found if e.verdict.status is status)
         if chosen:
             return status, chosen
     raise ValueError("found must not be empty")
+
+
+def _explain_run(run: StoredRun, judged: _Judged) -> ExplainedRun:
+    path = run.directory / f"{judged.case_run}.yaml"
+    trace = load_trace(path)
+    try:
+        evidence = gather_evidence(trace, judged.verdict)
+    except ValueError as error:
+        raise UsageError(f"{path} does not match its verdicts file: {error}") from error
+    return ExplainedRun(judged.case_run, judged.connection_level, judged.verdict, evidence)
 
 
 def explain_promise(
@@ -117,7 +138,8 @@ def explain_promise(
     With `run_id` only that run is searched. `case_id` narrows to one case (all
     its rows) or to one row such as `refund--2`. Raises `UsageError` (exit 3)
     for an unknown promise, run or case or when there are no runs, and
-    `ConfigError` (exit 3) for an invalid charter, manifest or verdicts file.
+    `ConfigError` (exit 3) for an invalid charter, manifest, verdicts or trace
+    file; a trace without the verdict's step is a `UsageError`.
     """
     promise = _load_promise(project_dir, promise_id)
     first = find_run(project_dir, run_id)
@@ -129,7 +151,8 @@ def explain_promise(
         case_seen = case_seen or bool(files)
         found = _verdicts_on(files, promise_id)
         if found:
-            status, case_runs = _select(found)
+            status, chosen = _select(found)
+            case_runs = tuple(_explain_run(run, judged) for judged in chosen)
             return Explanation(promise, run, status, case_runs, fell_back=run != first)
     if case_id is not None and not case_seen:
         where = f"run {first.run_id}" if run_id is not None else "any stored run"
