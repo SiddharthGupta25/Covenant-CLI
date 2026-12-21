@@ -381,6 +381,15 @@ $env:COVENANT_EXPLAIN_CONTEXT_STEPS = "5"                          # PowerShell
 
 `--output json|yaml` prints `promise`, `status` (`kept`, `broken`, `undecided` or `not_tested`), `run` (`id`, `incomplete`, `fell_back`; null when not tested) and `case_runs`. Exit 0 whenever there is something to explain, **including a broken or never-tested promise**, so do not use `vow explain` as a CI gate. Exit 3 for an unknown promise, case or run, no stored runs, or an invalid file.
 
+## The home screen: `vow tui`
+
+```
+uv sync --extra tui
+uv run vow tui [PATH]
+```
+
+Opens a full-screen home screen for the project in `PATH` (the current folder by default). The status bar shows the folder name and the connection level of the latest stored run (the lowest of its cases); it never calls the agent. **Commands cannot be run from this screen yet**: the input box is inactive and Ctrl-C quits. Under 34 rows the logo is hidden. `--no-color` and `NO_COLOR` give a monochrome screen. Exit 3 without the `tui` extra, without an interactive terminal, or with `--output json|yaml`.
+
 ## Roadmap
 
 | Slice | Scope |
