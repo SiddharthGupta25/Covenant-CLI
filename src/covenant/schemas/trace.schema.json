@@ -177,7 +177,7 @@
     },
     "Usage": {
       "additionalProperties": false,
-      "description": "Token counts and wall-clock time for a run. All values are >= 0.",
+      "description": "Token counts and wall-clock time for a run. All values are >= 0.\n\n`unmetered_calls` counts model calls known to have run without reporting\ntheir tokens; above 0 the token counts are only a lower bound.",
       "properties": {
         "input_tokens": {
           "default": 0,
@@ -196,6 +196,12 @@
           "minimum": 0,
           "title": "Seconds",
           "type": "number"
+        },
+        "unmetered_calls": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Unmetered Calls",
+          "type": "integer"
         }
       },
       "title": "Usage",

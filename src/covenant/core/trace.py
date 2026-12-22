@@ -38,11 +38,16 @@ class TraceError(TraceModel):
 
 
 class Usage(TraceModel):
-    """Token counts and wall-clock time for a run. All values are >= 0."""
+    """Token counts and wall-clock time for a run. All values are >= 0.
+
+    `unmetered_calls` counts model calls known to have run without reporting
+    their tokens; above 0 the token counts are only a lower bound.
+    """
 
     input_tokens: int = Field(default=0, ge=0)
     output_tokens: int = Field(default=0, ge=0)
     seconds: float = Field(default=0.0, ge=0)
+    unmetered_calls: int = Field(default=0, ge=0)
 
 
 class MessageStep(TraceModel):
@@ -104,8 +109,9 @@ class Trace(TraceModel):
         """One trace for a conversation: the turns' steps in order, renumbered from 1.
 
         Errors are concatenated and each gets the number of the part it came
-        from as its `turn` (unless it already has one); token counts and
-        seconds are summed, and `started_at` is the first turn's. No parts gives an empty trace.
+        from as its `turn` (unless it already has one); usage (tokens, seconds,
+        unmetered calls) is summed, and `started_at` is the first turn's. No parts
+        gives an empty trace.
         """
         steps = [
             step.model_copy(update={"step": number})
@@ -115,6 +121,7 @@ class Trace(TraceModel):
             input_tokens=sum(p.usage.input_tokens for p in parts),
             output_tokens=sum(p.usage.output_tokens for p in parts),
             seconds=sum(p.usage.seconds for p in parts),
+            unmetered_calls=sum(p.usage.unmetered_calls for p in parts),
         )
         return cls(
             started_at=parts[0].started_at if parts else None,

@@ -34,6 +34,7 @@ import asyncio
 import time
 
 from covenant import record_usage, tool
+from covenant.adapters.recording import note_unmetered_call
 
 @tool(changes_state=True, name="work")
 def work():
@@ -54,6 +55,15 @@ def spend(message, session):
             work()
         except Exception:
             pass  # a swallowed limit must still fail the run
+    return "ok"
+
+def partial(message, session):
+    record_usage(input_tokens=1, output_tokens=1)
+    note_unmetered_call()
+    return "ok"
+
+def lost(message, session):
+    note_unmetered_call()
     return "ok"
 
 def sleepy(message, session):
@@ -266,6 +276,9 @@ _ENV_LIMIT = {"COVENANT_LIMITS_MAX_COST_USD": "1"}
         (f"limits: {{max_cost_usd: 9, {_PRICED}}}", {}, "run", "record_usage"),
         (f"limits: {{{_PRICED}}}", _ENV_LIMIT, "run", "record_usage"),
         (f"limits: {{max_cost_usd: 9, {_PRICED}}}", {}, "spend", None),
+        (f"limits: {{max_cost_usd: 9, {_PRICED}}}", {}, "partial", "(1 model call(s))"),
+        (f"limits: {{max_cost_usd: 9, {_PRICED}}}", {}, "lost", "(1 model call(s))"),
+        (f"limits: {{{_PRICED}}}", {}, "partial", None),  # no limit set by the user
     ],
 )
 def test_execute_trial_warns_when_an_explicit_cost_limit_is_not_enforced(

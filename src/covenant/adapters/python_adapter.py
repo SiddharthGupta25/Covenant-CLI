@@ -309,6 +309,7 @@ class PythonAdapter:
                 input_tokens=recorder.input_tokens,
                 output_tokens=recorder.output_tokens,
                 seconds=seconds,
+                unmetered_calls=recorder.unmetered_calls,
             ),
         )
         if failure is not None:

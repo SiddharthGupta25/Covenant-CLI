@@ -17,6 +17,12 @@ from covenant.core.exit_codes import ExitCode
 # 2000 input and 1000 output tokens cost 0.2 + 0.2 = 0.4 USD at the prices used here.
 _AGENT = """\
 from covenant import record_usage
+from covenant.adapters.recording import note_unmetered_call
+
+def partial(message):
+    record_usage(input_tokens=2000, output_tokens=1000)
+    note_unmetered_call()
+    return "Done."
 
 def reports(message):
     record_usage(input_tokens=2000, output_tokens=1000)
@@ -63,6 +69,8 @@ def _no_overrides(monkeypatch: pytest.MonkeyPatch) -> None:
         ("reports", 0.4, "kept", ExitCode.OK, (2000, 1000)),
         ("reports", 0.3, "broken", ExitCode.PROMISE_BROKEN, (2000, 1000)),
         ("silent", 0.4, "undecided", ExitCode.UNDECIDED, (0, 0)),
+        ("partial", 0.4, "undecided", ExitCode.UNDECIDED, (2000, 1000)),
+        ("partial", 0.3, "broken", ExitCode.PROMISE_BROKEN, (2000, 1000)),
     ],
 )
 def test_trial_run_max_cost_check_follows_reported_tokens(
@@ -82,6 +90,7 @@ def test_trial_run_max_cost_check_follows_reported_tokens(
     cost = data["totals"]["cost"]
     assert data["promises"][0]["status"] == status
     assert (cost["input_tokens"], cost["output_tokens"]) == tokens
+    assert cost["unmetered_calls"] == (1 if function == "partial" else 0)
 
 
 def test_trial_run_over_the_cost_limit_exits_4_and_names_it(

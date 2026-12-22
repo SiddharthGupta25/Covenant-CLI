@@ -48,6 +48,8 @@ class RunTotals:
     input_tokens: int
     output_tokens: int
     seconds: float
+    unmetered_calls: int
+    """Model calls with no reported usage; above 0 the token counts are a lower bound."""
 
 
 @dataclass(frozen=True)
@@ -84,6 +86,7 @@ class RunReport:
                     "input_tokens": self.totals.input_tokens,
                     "output_tokens": self.totals.output_tokens,
                     "seconds": self.totals.seconds,
+                    "unmetered_calls": self.totals.unmetered_calls,
                 },
             },
         }
@@ -131,6 +134,7 @@ def build_report(summary: TrialSummary) -> RunReport:
         input_tokens=sum(c.usage.input_tokens for c in cases),
         output_tokens=sum(c.usage.output_tokens for c in cases),
         seconds=sum(c.usage.seconds for c in cases),
+        unmetered_calls=sum(c.usage.unmetered_calls for c in cases),
     )
     return RunReport(
         run_id=summary.run_id,
@@ -156,7 +160,13 @@ def entry_records(entries: tuple[ReportEntry, ...], status: VerdictStatus) -> li
 
 
 def totals_lines(totals: RunTotals) -> dict[str, str]:
-    """The totals as three labelled lines: runs, verdicts and cost."""
+    """The totals as three labelled lines: runs, verdicts and cost.
+
+    Unmetered calls are named only when there are any.
+    """
+    unmetered = (
+        f", {totals.unmetered_calls} model call(s) with no usage" if totals.unmetered_calls else ""
+    )
     return {
         "runs": (
             f"{totals.runs_done} of {totals.runs_planned} finished: {totals.completed} completed, "
@@ -166,7 +176,7 @@ def totals_lines(totals: RunTotals) -> dict[str, str]:
         "verdicts": (f"{totals.kept} kept, {totals.broken} broken, {totals.undecided} undecided"),
         "cost": (
             f"{totals.input_tokens} input tokens, {totals.output_tokens} output tokens, "
-            f"{totals.seconds:.1f} s"
+            f"{totals.seconds:.1f} s{unmetered}"
         ),
     }
 

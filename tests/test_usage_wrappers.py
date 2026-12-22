@@ -7,6 +7,7 @@ libraries with fake models, and run only where those libraries are installed.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import sys
 import types
 from collections.abc import Awaitable, Callable
@@ -19,18 +20,29 @@ from covenant.adapters.recording import RunRecorder, recording
 from covenant.core.limits import CostLimit, CostLimitError, RunBudget
 
 
-def _run(
-    wrapped: Callable[[str], Awaitable[str]], budget: RunBudget | None = None
-) -> tuple[int, int]:
-    """Call a wrapped agent inside a run and return the tokens it recorded."""
-    recorder = RunRecorder(budget=budget)
+def _record(wrapped: Callable[[str], Awaitable[str]], recorder: RunRecorder) -> None:
+    """Call a wrapped agent inside a run that records onto `recorder`."""
 
     async def call() -> None:
         with recording(recorder):
             await wrapped("hi")
 
     asyncio.run(call())
+
+
+def _run(
+    wrapped: Callable[[str], Awaitable[str]], budget: RunBudget | None = None
+) -> tuple[int, int]:
+    """Call a wrapped agent inside a run and return the tokens it recorded."""
+    recorder = RunRecorder(budget=budget)
+    _record(wrapped, recorder)
     return recorder.input_tokens, recorder.output_tokens
+
+
+def _unmetered(wrapped: Callable[[str], Awaitable[str]]) -> int:
+    recorder = RunRecorder()
+    _record(wrapped, recorder)
+    return recorder.unmetered_calls
 
 
 def _tight_budget() -> RunBudget:
@@ -114,6 +126,36 @@ def test_langgraph_agent_cost_limit_stops_the_graph_at_that_call() -> None:
     assert graph.finished_calls == 0
 
 
+@pytest.mark.usefixtures("fake_langchain")
+@pytest.mark.parametrize(
+    "results, unmetered",
+    [
+        ([_llm_result({"input_tokens": 10, "output_tokens": 2})], 0),
+        ([_llm_result({"input_tokens": 10, "output_tokens": 2}), _llm_result(None)], 1),
+        ([_llm_result(None, None)], 2),  # one batch per prompt
+        ([types.SimpleNamespace(generations=[[]])], 1),
+    ],
+)
+def test_langgraph_agent_counts_model_calls_without_usage(
+    results: list[Any], unmetered: int
+) -> None:
+    assert _unmetered(langgraph_agent(_Graph(*results))) == unmetered
+
+
+class _FailingGraph(_Runnable):
+    """A graph that survives a failed model call."""
+
+    async def ainvoke(self, payload: Any, config: dict[str, Any]) -> Any:
+        for handler in config["callbacks"]:
+            handler.on_llm_error(TimeoutError(), run_id="r")
+        return {"messages": [types.SimpleNamespace(content="done")]}
+
+
+@pytest.mark.usefixtures("fake_langchain")
+def test_langgraph_agent_counts_a_failed_model_call() -> None:
+    assert _unmetered(langgraph_agent(_FailingGraph())) == 1
+
+
 # --- OpenAI Agents SDK, with a fake `agents` module ----------------------------------
 
 
@@ -177,6 +219,105 @@ def test_openai_agent_cost_limit_stops_the_run_at_that_call(
     assert finished == []
 
 
+def _response(input_tokens: int = 1, output_tokens: int = 1) -> Any:
+    usage = types.SimpleNamespace(input_tokens=input_tokens, output_tokens=output_tokens)
+    return types.SimpleNamespace(usage=usage)
+
+
+def _scripted_agents(
+    monkeypatch: pytest.MonkeyPatch, script: Callable[[Any], Awaitable[None]]
+) -> None:
+    """A fake SDK whose run drives the hooks with `script`, then answers."""
+
+    class Runner:
+        @staticmethod
+        async def run(agent: Any, message: str, hooks: Any) -> Any:
+            await script(hooks)
+            return types.SimpleNamespace(final_output="done")
+
+    monkeypatch.setitem(
+        sys.modules, "agents", types.SimpleNamespace(Runner=Runner, RunHooks=_RunHooks[Any])
+    )
+
+
+async def _one_call_then(hooks: Any, total: tuple[int, int], end: BaseException | None) -> None:
+    """One metered model call, after which the shared total grows to `total` and `end` is raised."""
+    context = _context(10, 2)
+    await hooks.on_llm_start(context, "AGENT", None, [])
+    await hooks.on_llm_end(context, "AGENT", _response())
+    context.usage.input_tokens, context.usage.output_tokens = total  # a nested agent's calls
+    if end is not None:
+        raise end
+
+
+@pytest.mark.parametrize("error", [ValueError("boom"), asyncio.CancelledError()])
+def test_openai_agent_keeps_the_usage_of_a_run_that_does_not_finish(
+    monkeypatch: pytest.MonkeyPatch, error: BaseException
+) -> None:
+    _scripted_agents(monkeypatch, lambda hooks: _one_call_then(hooks, (15, 3), error))
+    recorder = RunRecorder()
+
+    with pytest.raises(type(error)):
+        _record(openai_agent("AGENT"), recorder)
+
+    assert (recorder.input_tokens, recorder.output_tokens) == (15, 3)
+    assert recorder.unmetered_calls == 0
+
+
+def test_openai_agent_cost_limit_does_not_replace_the_agents_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def script(hooks: Any) -> None:
+        await hooks.on_llm_start(_context(10, 2), "AGENT", None, [])
+        raise ValueError("boom")
+
+    _scripted_agents(monkeypatch, script)
+    recorder = RunRecorder(budget=_tight_budget())
+
+    with pytest.raises(ValueError, match="boom"):
+        _record(openai_agent("AGENT"), recorder)
+
+    assert isinstance(recorder.failure, CostLimitError)
+
+
+def test_openai_agent_counts_a_model_call_that_never_answered(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def script(hooks: Any) -> None:
+        await hooks.on_llm_start(_context(0, 0), "AGENT", None, [])
+        raise TimeoutError
+
+    _scripted_agents(monkeypatch, script)
+    recorder = RunRecorder()
+
+    with pytest.raises(TimeoutError):
+        _record(openai_agent("AGENT"), recorder)
+
+    assert recorder.unmetered_calls == 1
+
+
+@pytest.mark.parametrize(
+    "response, unmetered",
+    [
+        (_response(10, 2), 0),
+        (_response(10, 0), 0),
+        (_response(0, 0), 1),  # a provider that reports nothing
+        (types.SimpleNamespace(), 1),
+    ],
+)
+def test_openai_agent_counts_a_reply_without_usage(
+    monkeypatch: pytest.MonkeyPatch, response: Any, unmetered: int
+) -> None:
+    async def script(hooks: Any) -> None:
+        context = _context(10, 2)
+        await hooks.on_llm_start(context, "AGENT", None, [])
+        await hooks.on_llm_end(context, "AGENT", response)
+
+    _scripted_agents(monkeypatch, script)
+
+    assert _unmetered(openai_agent("AGENT")) == unmetered
+
+
 # --- the real libraries, with fake models (no network, no key) ------------------------
 
 
@@ -213,8 +354,46 @@ def test_langgraph_agent_real_graph_raises_the_cost_limit() -> None:
         _run(langgraph_agent(_real_graph()), _tight_budget())
 
 
-def _real_agent() -> Any:
-    """An agent whose model calls a second agent as a tool, then answers."""
+@pytest.mark.parametrize("streamed", [False, True])
+def test_langgraph_agent_real_model_without_usage_is_unmetered(streamed: bool) -> None:
+    runnables = pytest.importorskip("langchain_core.runnables")
+    fakes = pytest.importorskip("langchain_core.language_models.fake_chat_models")
+    messages = pytest.importorskip("langchain_core.messages")
+    model = fakes.GenericFakeChatModel(messages=iter([messages.AIMessage(content="a b")]))
+
+    def node(state: Any, config: Any) -> Any:
+        if streamed:
+            return {"messages": list(model.stream("hi", config=config))}
+        return {"messages": [model.invoke("hi", config=config)]}
+
+    assert _unmetered(langgraph_agent(runnables.RunnableLambda(node))) == 1
+
+
+def test_langgraph_agent_real_model_that_fails_is_unmetered() -> None:
+    runnables = pytest.importorskip("langchain_core.runnables")
+    fakes = pytest.importorskip("langchain_core.language_models.fake_chat_models")
+    messages = pytest.importorskip("langchain_core.messages")
+
+    def fail() -> Any:
+        raise ValueError("maybe billed")
+        yield
+
+    model = fakes.GenericFakeChatModel(messages=fail())
+
+    def node(state: Any, config: Any) -> Any:
+        with contextlib.suppress(ValueError):
+            model.invoke("hi", config=config)
+        return {"messages": [messages.AIMessage(content="gave up")]}
+
+    assert _unmetered(langgraph_agent(runnables.RunnableLambda(node))) == 1
+
+
+def _real_agent(*, helper_error: bool = False, main_error: bool = False) -> Any:
+    """An agent whose model calls a second agent as a tool, then answers.
+
+    `helper_error` makes the nested agent fail on its second model call, ending
+    the run; `main_error` makes the outer agent fail after the nested one finished.
+    """
     agents = pytest.importorskip("agents")
     responses = pytest.importorskip("openai.types.responses")
 
@@ -229,22 +408,38 @@ def _real_agent() -> Any:
             self.outputs = list(outputs)
 
         async def get_response(self, *args: Any, **kwargs: Any) -> Any:
+            output = self.outputs.pop(0)
+            if isinstance(output, Exception):
+                raise output
             usage = agents.Usage(requests=1, input_tokens=100, output_tokens=20, total_tokens=120)
-            return agents.ModelResponse(output=[self.outputs.pop(0)], usage=usage, response_id=None)
+            return agents.ModelResponse(output=[output], usage=usage, response_id=None)
 
         def stream_response(self, *args: Any, **kwargs: Any) -> Any:
             raise NotImplementedError
 
     agents.set_tracing_disabled(True)  # tracing would try to reach the network
-    helper = agents.Agent(name="helper", model=Model(text("help")))
-    call = responses.ResponseFunctionToolCall(
-        type="function_call", call_id="c1", name="ask_helper", arguments='{"input": "x"}'
+
+    def noop() -> str:
+        """Do nothing."""
+        return "ok"
+
+    def tool_call(name: str, arguments: str) -> Any:
+        return responses.ResponseFunctionToolCall(
+            type="function_call", call_id=name, name=name, arguments=arguments
+        )
+
+    helper_outputs: tuple[Any, ...] = (text("help"),)
+    tool_options: dict[str, Any] = {}
+    if helper_error:
+        helper_outputs = (tool_call("noop", "{}"), RuntimeError("nested"))
+        tool_options = {"failure_error_function": None}  # let the failure end the run
+    helper = agents.Agent(
+        name="helper", model=Model(*helper_outputs), tools=[agents.function_tool(noop)]
     )
-    return agents.Agent(
-        name="main",
-        model=Model(call, text("done")),
-        tools=[helper.as_tool(tool_name="ask_helper", tool_description="Ask.")],
-    )
+    tool = helper.as_tool(tool_name="ask_helper", tool_description="Ask.", **tool_options)
+    last = RuntimeError("outer") if main_error else text("done")
+    call = tool_call("ask_helper", '{"input": "x"}')
+    return agents.Agent(name="main", model=Model(call, last), tools=[tool])
 
 
 def test_openai_agent_real_sdk_records_usage_including_nested_agents() -> None:
@@ -254,3 +449,24 @@ def test_openai_agent_real_sdk_records_usage_including_nested_agents() -> None:
 def test_openai_agent_real_sdk_raises_the_cost_limit() -> None:
     with pytest.raises(CostLimitError):
         _run(openai_agent(_real_agent()), _tight_budget())
+
+
+@pytest.mark.parametrize(
+    "failure, tokens, unmetered",
+    [
+        # one outer and one nested call finished; the nested failure is not the outer's call
+        ({"helper_error": True}, (200, 40), 0),
+        # outer and nested finished, then the outer's second call failed
+        ({"main_error": True}, (200, 40), 1),
+    ],
+)
+def test_openai_agent_real_sdk_keeps_usage_of_a_failed_run(
+    failure: dict[str, bool], tokens: tuple[int, int], unmetered: int
+) -> None:
+    recorder = RunRecorder()
+
+    with pytest.raises(Exception, match="nested|outer"):
+        _record(openai_agent(_real_agent(**failure)), recorder)
+
+    assert (recorder.input_tokens, recorder.output_tokens) == tokens
+    assert recorder.unmetered_calls == unmetered
