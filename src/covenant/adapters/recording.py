@@ -82,6 +82,7 @@ class RunRecorder:
         self.failure: RunFailure | None = None
         self.input_tokens = 0
         self.output_tokens = 0
+        self.unmetered_calls = 0
         self._usage_lock = threading.Lock()  # an agent may call models in parallel
 
     def add_usage(self, input_tokens: int, output_tokens: int) -> None:
@@ -100,6 +101,11 @@ class RunRecorder:
             except RunFailure as exc:
                 self.failure = self.failure or exc
                 raise
+
+    def add_unmetered(self) -> None:
+        """Count one model call that reported no usage."""
+        with self._usage_lock:
+            self.unmetered_calls += 1
 
     def mock_outcome(self, tool: str) -> MockOutcome | None:
         """The mocked outcome for the next call, or None when the real tool runs.
@@ -245,3 +251,10 @@ def recording(recorder: RunRecorder) -> Iterator[RunRecorder]:
         yield recorder
     finally:
         _current.reset(token)
+
+
+def note_unmetered_call() -> None:
+    """Count a model call without usage on the run in progress; outside a run, nothing."""
+    recorder = current_recorder()
+    if recorder is not None:
+        recorder.add_unmetered()

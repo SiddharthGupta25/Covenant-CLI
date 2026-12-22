@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import pytest
+
 from covenant.core.charter_schema import PromiseKind
 from covenant.core.exit_codes import ExitCode
 from covenant.core.trace import Usage
 from covenant.core.verdict import Verdict, VerdictStatus
 from covenant.services.trial import AGENT_ERROR, COMPLETED, FAILED, CaseSummary, TrialSummary
-from covenant.services.trial_report import build_report
+from covenant.services.trial_report import build_report, totals_lines
 from covenant.services.trial_verdicts import PromiseStatus
 
 K, B, U = VerdictStatus.KEPT, VerdictStatus.BROKEN, VerdictStatus.UNDECIDED
@@ -120,6 +122,7 @@ def test_build_report_totals_count_verdicts_and_sum_cost() -> None:
 
     assert (totals.kept, totals.broken, totals.undecided) == (1, 1, 1)
     assert (totals.input_tokens, totals.output_tokens, totals.seconds) == (17, 8, 2.0)
+    assert totals.unmetered_calls == 0
 
 
 def test_build_report_empty_summary_has_empty_sections_and_zero_totals() -> None:
@@ -152,3 +155,19 @@ def test_report_to_data_key_order_is_fixed() -> None:
         "verdicts",
         "cost",
     ]
+
+
+@pytest.mark.parametrize(
+    "unmetered, suffix",
+    [(0, ""), (3, ", 3 model call(s) with no usage")],
+)
+def test_totals_lines_name_unmetered_calls_only_when_there_are_any(
+    unmetered: int, suffix: str
+) -> None:
+    usage = Usage(input_tokens=1, unmetered_calls=unmetered)
+    report = build_report(_summary((_case("one", verdicts=(), usage=usage),)))
+
+    cost = totals_lines(report.totals)["cost"]
+
+    assert cost == f"1 input tokens, 0 output tokens, 0.0 s{suffix}"
+    assert report.to_data()["totals"]["cost"]["unmetered_calls"] == unmetered  # type: ignore[index]
