@@ -107,7 +107,7 @@ class TrialSummary:
     gate: GateResult | None = None
     """The `gate.yaml` rules judged over every verdict; None when the project has no gate."""
     cost_warning: str | None = None
-    """Why a `limits.max_cost_usd` that the user set was not enforced; None otherwise."""
+    """Why a `limits.max_cost_usd` that the user set was not (fully) enforced; None otherwise."""
     incomplete: bool = False
     """True when the run was interrupted or aborted, so some planned runs never ran."""
     runs_planned: int = 0
@@ -320,13 +320,28 @@ def _cost_warning(plan: TrialPlan, cases: Sequence[CaseSummary]) -> str | None:
     prefix = "limits.max_cost_usd was not enforced"
     if plan.limits.input_per_1k is None:  # the schema keeps the two prices together
         return f"{prefix}: set limits.input_per_1k and limits.output_per_1k in vow.yaml."
-    unmeasured = [c.run_id for c in cases if not (c.usage.input_tokens or c.usage.output_tokens)]
-    if not unmeasured:
-        return None
-    return (
-        f"{prefix} for {', '.join(unmeasured)}: no token usage was recorded; "
-        "report it with covenant.record_usage."
-    )
+    partial = [
+        f"{c.run_id} ({c.usage.unmetered_calls} model call(s))"
+        for c in cases
+        if c.usage.unmetered_calls
+    ]
+    unmeasured = [
+        c.run_id
+        for c in cases
+        if not (c.usage.unmetered_calls or c.usage.input_tokens or c.usage.output_tokens)
+    ]
+    warnings = []
+    if partial:
+        warnings.append(
+            f"{prefix} in full for {', '.join(partial)}: some model calls reported no usage, "
+            "so their cost was not counted."
+        )
+    if unmeasured:
+        warnings.append(
+            f"{prefix} for {', '.join(unmeasured)}: no token usage was recorded; "
+            "report it with covenant.record_usage."
+        )
+    return " ".join(warnings) or None
 
 
 def load_project_checks(
