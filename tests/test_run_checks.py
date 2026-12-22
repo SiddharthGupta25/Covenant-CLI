@@ -180,6 +180,27 @@ def test_max_cost_without_recorded_usage_is_undecided() -> None:
 
 
 @pytest.mark.parametrize(
+    ("input_tokens", "unmetered", "expected", "message"),
+    [
+        (10, 1, UNDECIDED, "1 model call(s) reported no usage"),  # within the known cost
+        (3000, 1, UNDECIDED, "1 model call(s)"),  # exactly the limit, with more unknown
+        (3001, 2, BROKEN, "at least"),  # what is known is already over
+        (0, 3, UNDECIDED, "3 model call(s)"),  # nothing was reported at all
+        (10, 0, KEPT, "The run cost"),
+    ],
+)
+def test_max_cost_with_unmetered_calls_is_never_kept(
+    input_tokens: int, unmetered: int, expected: VerdictStatus, message: str
+) -> None:
+    usage = Usage(input_tokens=input_tokens, unmetered_calls=unmetered)
+
+    verdict = _check(_COST, _trace(usage=usage), level=1)
+
+    assert verdict.status is expected
+    assert message in verdict.message
+
+
+@pytest.mark.parametrize(
     "extra",
     [{"max": -1}, {"input_per_1k": -0.1}, {"output_per_1k": -0.1}],
 )

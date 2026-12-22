@@ -77,13 +77,21 @@ def _same_call(earlier: ToolCallStep, call: ToolCallStep, p: LoopParams) -> bool
 
 
 def _max_cost(ctx: CheckContext, p: MaxCostParams) -> Outcome:
+    """Judge the known cost. With calls missing it can prove `broken`, never `kept`."""
     usage = ctx.trace.usage
-    if usage.input_tokens == 0 and usage.output_tokens == 0:
-        return Outcome.undecided("No token usage was recorded, so the cost cannot be measured.")
     cost = token_cost(usage.input_tokens, usage.output_tokens, p.input_per_1k, p.output_per_1k)
     limit = Decimal(str(p.max))
+    missing = f"{usage.unmetered_calls} model call(s) reported no usage"
     if cost > limit:
+        if usage.unmetered_calls:
+            return Outcome.broken(f"The run cost at least {cost:f}, limit {limit:f}; {missing}.")
         return Outcome.broken(f"The run cost {cost:f}, limit {limit:f}.")
+    if usage.unmetered_calls:
+        return Outcome.undecided(
+            f"{missing}, so the full cost is unknown (known cost {cost:f}, limit {limit:f})."
+        )
+    if usage.input_tokens == 0 and usage.output_tokens == 0:
+        return Outcome.undecided("No token usage was recorded, so the cost cannot be measured.")
     return Outcome.kept(f"The run cost {cost:f}, limit {limit:f}.")
 
 
