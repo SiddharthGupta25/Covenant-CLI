@@ -18,6 +18,7 @@ from pydantic import BaseModel
 from covenant.core.case_schema import Case
 from covenant.core.charter_schema import Charter
 from covenant.core.gate_schema import Gate, list_parameters_in_schema
+from covenant.core.pin import Pin
 from covenant.core.project_schema import ProjectConfig
 from covenant.core.verdicts_file import VerdictsFile
 from covenant.services.trial_store import TraceFile
@@ -33,6 +34,7 @@ FILE_TYPES: dict[str, type[BaseModel]] = {
     "gate": Gate,
     "trace": TraceFile,
     "verdicts": VerdictsFile,
+    "pin": Pin,
 }
 
 

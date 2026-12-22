@@ -1,0 +1,158 @@
+{
+  "$defs": {
+    "Fingerprints": {
+      "additionalProperties": false,
+      "description": "What a run judged: the charter, every case of the project and the declared tools.",
+      "properties": {
+        "cases": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Cases",
+          "type": "object"
+        },
+        "charter": {
+          "title": "Charter",
+          "type": "string"
+        },
+        "tools": {
+          "title": "Tools",
+          "type": "string"
+        }
+      },
+      "required": [
+        "charter",
+        "cases",
+        "tools"
+      ],
+      "title": "Fingerprints",
+      "type": "object"
+    },
+    "PinResults": {
+      "additionalProperties": false,
+      "description": "Totals of the pinned run: case runs, and verdicts by status.",
+      "properties": {
+        "broken": {
+          "minimum": 0,
+          "title": "Broken",
+          "type": "integer"
+        },
+        "cases": {
+          "minimum": 0,
+          "title": "Cases",
+          "type": "integer"
+        },
+        "kept": {
+          "minimum": 0,
+          "title": "Kept",
+          "type": "integer"
+        },
+        "undecided": {
+          "minimum": 0,
+          "title": "Undecided",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "cases",
+        "kept",
+        "broken",
+        "undecided"
+      ],
+      "title": "PinResults",
+      "type": "object"
+    },
+    "Versions": {
+      "additionalProperties": false,
+      "description": "Labels for what Covenant cannot detect, recorded with each run and pin (VL-60).",
+      "properties": {
+        "agent": {
+          "default": "unknown",
+          "minLength": 1,
+          "title": "Agent",
+          "type": "string"
+        },
+        "model": {
+          "default": "unknown",
+          "minLength": 1,
+          "title": "Model",
+          "type": "string"
+        },
+        "prompt": {
+          "default": "unknown",
+          "minLength": 1,
+          "title": "Prompt",
+          "type": "string"
+        }
+      },
+      "title": "Versions",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "The whole `pin.yaml` file.",
+  "properties": {
+    "case_runs": {
+      "items": {
+        "pattern": "^[a-z0-9][a-z0-9-]*$",
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Case Runs",
+      "type": "array"
+    },
+    "connection_level": {
+      "maximum": 3,
+      "minimum": 1,
+      "title": "Connection Level",
+      "type": "integer"
+    },
+    "created": {
+      "format": "date-time",
+      "title": "Created",
+      "type": "string"
+    },
+    "fingerprints": {
+      "$ref": "#/$defs/Fingerprints"
+    },
+    "name": {
+      "pattern": "^[a-z0-9][a-z0-9-]*$",
+      "title": "Name",
+      "type": "string"
+    },
+    "note": {
+      "default": "",
+      "title": "Note",
+      "type": "string"
+    },
+    "results": {
+      "$ref": "#/$defs/PinResults"
+    },
+    "run_id": {
+      "minLength": 1,
+      "title": "Run Id",
+      "type": "string"
+    },
+    "version": {
+      "default": 1,
+      "title": "Version",
+      "type": "integer"
+    },
+    "versions": {
+      "$ref": "#/$defs/Versions"
+    }
+  },
+  "required": [
+    "name",
+    "created",
+    "run_id",
+    "versions",
+    "fingerprints",
+    "connection_level",
+    "results",
+    "case_runs"
+  ],
+  "title": "Pin",
+  "type": "object"
+}

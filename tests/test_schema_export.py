@@ -35,7 +35,7 @@ def _def(schema: dict[str, Any], name: str) -> dict[str, Any]:
 
 
 def test_file_types_cover_every_file_kind() -> None:
-    assert list(FILE_TYPES) == ["vow", "charter", "case", "gate", "trace", "verdicts"]
+    assert list(FILE_TYPES) == ["vow", "charter", "case", "gate", "trace", "verdicts", "pin"]
 
 
 @pytest.mark.parametrize("name", list(FILE_TYPES))
@@ -140,6 +140,6 @@ def test_main_regenerates_the_packaged_schemas_in_place(
     assert (tmp_path / "gate.schema.json").read_text(encoding="utf-8") == render_schema("gate")
 
 
-@pytest.mark.parametrize("name", ["trace", "verdicts"])
+@pytest.mark.parametrize("name", ["trace", "verdicts", "pin"])
 def test_render_schema_tool_written_files_are_exported(name: str) -> None:
     assert (SCHEMA_DIR / schema_filename(name)).is_file()
