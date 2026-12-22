@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import textwrap
 from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
 
+from covenant.cli.app import run as run_cli
 from covenant.core.exit_codes import ExitCode
 from covenant.core.limits import (
     CostLimit,
@@ -17,9 +19,12 @@ from covenant.core.limits import (
     StepLimitError,
     TimeLimitError,
 )
-from covenant.core.project_schema import Limits
+from covenant.core.project_schema import Limits, ProjectConfig
 from covenant.core.trace import ToolCallStep
-from covenant.services.trial import plan_trial, run_trial
+from covenant.core.validation import validate_model
+from covenant.core.yaml_loader import load_yaml_file
+from covenant.services.init_templates import TEMPLATES
+from covenant.services.trial import execute_trial, plan_trial, run_trial
 from covenant.services.trial_expand import expand_case
 from covenant.services.trial_run import CaseResult, run_cases
 from covenant.services.trial_select import CaseSelector, load_cases
@@ -244,3 +249,61 @@ def test_run_budget_cost_past_the_limit_refuses_later_steps() -> None:
         budget.spend_tokens(1, 0)
     with pytest.raises(CostLimitError):
         budget.take_step()
+
+
+_PRICED = "input_per_1k: 0.1, output_per_1k: 0.2"
+_ENV_LIMIT = {"COVENANT_LIMITS_MAX_COST_USD": "1"}
+
+
+@pytest.mark.parametrize(
+    "limits, env, function, expected",
+    [
+        ("", {}, "run", None),  # the default value alone never warns
+        (f"limits: {{{_PRICED}}}", {}, "run", None),
+        ("limits: {max_cost_usd: 1}", {}, "run", "input_per_1k"),
+        ("limits: {max_cost_usd: 1}", {}, "spend", "input_per_1k"),
+        ("", _ENV_LIMIT, "run", "input_per_1k"),
+        (f"limits: {{max_cost_usd: 9, {_PRICED}}}", {}, "run", "record_usage"),
+        (f"limits: {{{_PRICED}}}", _ENV_LIMIT, "run", "record_usage"),
+        (f"limits: {{max_cost_usd: 9, {_PRICED}}}", {}, "spend", None),
+    ],
+)
+def test_execute_trial_warns_when_an_explicit_cost_limit_is_not_enforced(
+    tmp_path: Path, limits: str, env: dict[str, str], function: str, expected: str | None
+) -> None:
+    _project(tmp_path, limits)
+    config = tmp_path / "vow.yaml"
+    text = config.read_text(encoding="utf-8").replace("agent:run", f"agent:{function}")
+    config.write_text(text, encoding="utf-8")
+
+    plan = plan_trial(tmp_path, CaseSelector(), env)
+    summary = execute_trial(plan, datetime(2026, 1, 1, tzinfo=UTC))
+
+    if expected is None:
+        assert summary.cost_warning is None
+    else:
+        assert "limits.max_cost_usd was not enforced" in (summary.cost_warning or "")
+        assert expected in (summary.cost_warning or "")
+
+
+def test_trial_run_cost_warning_goes_to_stderr_only(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("COVENANT_LIMITS_MAX_COST_USD", raising=False)
+    _project(tmp_path, "limits: {max_cost_usd: 1}")
+
+    code = run_cli(["trial", "run", str(tmp_path), "--output", "json", "--quiet", "--no-color"])
+
+    out, err = capsys.readouterr()
+    assert code == ExitCode.OK
+    assert json.loads(out)["exit_code"] == 0
+    assert "max_cost_usd" not in out
+    assert "limits.max_cost_usd was not enforced" in err
+
+
+def test_init_starter_config_does_not_set_a_cost_limit(tmp_path: Path) -> None:
+    (tmp_path / "vow.yaml").write_text(TEMPLATES["vow.yaml"], encoding="utf-8")
+
+    config = validate_model(load_yaml_file(tmp_path / "vow.yaml", "vow.yaml"), ProjectConfig, {1})
+
+    assert "max_cost_usd" not in config.limits.model_fields_set

@@ -11,7 +11,7 @@ the exit code follows the required promises.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
@@ -42,7 +42,7 @@ from covenant.services.project_checks import (
     add_project_checks,
     param_errors,
 )
-from covenant.services.settings import resolve_settings
+from covenant.services.settings import env_var_name, resolve_settings
 from covenant.services.trial_expand import CaseRun, expand_case
 from covenant.services.trial_run import CaseResult, TrialReport, case_mocks, run_cases
 from covenant.services.trial_select import CaseSelector, load_cases, select_cases
@@ -106,6 +106,8 @@ class TrialSummary:
     """Runs that reached level 1 although `vow.yaml` declares tools (nothing was recorded)."""
     gate: GateResult | None = None
     """The `gate.yaml` rules judged over every verdict; None when the project has no gate."""
+    cost_warning: str | None = None
+    """Why a `limits.max_cost_usd` that the user set was not enforced; None otherwise."""
     incomplete: bool = False
     """True when the run was interrupted or aborted, so some planned runs never ran."""
     runs_planned: int = 0
@@ -244,7 +246,9 @@ class TrialPlan:
     charter_source: LoadedYaml | None = None
     """`charter.yaml` with its positions, to locate a bad check parameter."""
     limits: Limits = field(default_factory=Limits)
-    """The step and time limits of each case run."""
+    """The step, time and cost limits of each case run."""
+    cost_limit_set: bool = False
+    """True when `vow.yaml` or the environment sets `max_cost_usd`, not just the default."""
 
     @property
     def live_cases(self) -> tuple[str, ...]:
@@ -299,6 +303,29 @@ def plan_trial(
         project_checks=config.checks,
         charter_source=charter_source,
         limits=limits,
+        cost_limit_set=_sets_cost_limit(config, env or {}),
+    )
+
+
+def _sets_cost_limit(config: ProjectConfig, env: Mapping[str, str]) -> bool:
+    """Read from `vow.yaml` as written: resolving the settings marks every field as set."""
+    in_file = "max_cost_usd" in config.limits.model_fields_set
+    return in_file or bool(env.get(env_var_name("limits.max_cost_usd"), "").strip())
+
+
+def _cost_warning(plan: TrialPlan, cases: Sequence[CaseSummary]) -> str | None:
+    """Say why a cost limit the user set could not be applied to these runs, if it could not."""
+    if not plan.cost_limit_set or not cases:
+        return None
+    prefix = "limits.max_cost_usd was not enforced"
+    if plan.limits.input_per_1k is None:  # the schema keeps the two prices together
+        return f"{prefix}: set limits.input_per_1k and limits.output_per_1k in vow.yaml."
+    unmeasured = [c.run_id for c in cases if not (c.usage.input_tokens or c.usage.output_tokens)]
+    if not unmeasured:
+        return None
+    return (
+        f"{prefix} for {', '.join(unmeasured)}: no token usage was recorded; "
+        "report it with covenant.record_usage."
     )
 
 
@@ -489,6 +516,7 @@ def execute_trial(
             else ()
         ),
         gate=gate,
+        cost_warning=_cost_warning(plan, recorder.summaries),
         incomplete=incomplete,
         runs_planned=len(plan.runs),
     )
