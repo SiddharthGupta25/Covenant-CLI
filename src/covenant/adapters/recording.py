@@ -237,6 +237,10 @@ def collecting_declarations() -> Iterator[list[ToolInfo]]:
 
 _current: ContextVar[RunRecorder | None] = ContextVar("covenant_run_recorder", default=None)
 
+# Every run in progress in this process, for calls made where `_current` was not copied.
+_active: list[RunRecorder] = []
+_active_lock = threading.Lock()
+
 
 def current_recorder() -> RunRecorder | None:
     """The recorder of the run in progress, or None outside a run."""
@@ -247,14 +251,28 @@ def current_recorder() -> RunRecorder | None:
 def recording(recorder: RunRecorder) -> Iterator[RunRecorder]:
     """Make `recorder` the active one for the duration of the block."""
     token = _current.set(recorder)
+    with _active_lock:
+        _active.append(recorder)
     try:
         yield recorder
     finally:
+        with _active_lock:
+            _active.remove(recorder)
         _current.reset(token)
 
 
 def note_unmetered_call() -> None:
-    """Count a model call without usage on the run in progress; outside a run, nothing."""
+    """Count a model call whose usage is lost; outside a run, nothing.
+
+    Without a recorder in this context (a thread the agent started itself) the
+    call cannot be tied to a run, so every run in progress is marked: a doubt may
+    only take a `kept` away, never give one.
+    """
     recorder = current_recorder()
     if recorder is not None:
         recorder.add_unmetered()
+        return
+    with _active_lock:
+        running = tuple(_active)
+    for run in running:
+        run.add_unmetered()
