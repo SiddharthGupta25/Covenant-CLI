@@ -246,7 +246,7 @@ Runs every case in `cases/` (or the selected ones) against the Python agent in `
 
 Each promise in `charter.yaml` has a `check: {type: ..., <parameters>}`. A verdict is `kept`, `broken` or `undecided`, and records the check, its inputs and the trace step that decided it. Too little evidence is never a pass: an unknown check type, bad parameters, a check that needs a higher connection level than the run reached (for example a tool check on an agent that records no tool calls, level 1), an empty trace or a missing reply is `undecided`.
 
-Built-in checks: `equals`, `contains`, `matches`, `not_matches`, `json_schema`, `numeric_within` (on `target: reply`, the last agent message); `tool_called`, `tool_not_called`, `max_calls`, `called_before`, `argument_equals`, `argument_max`, `argument_min`, `loop` (need level 2); `max_steps` (level 2); `max_cost` (any level; zero recorded tokens is undecided). A run with no tool call at all is not evidence about tool behaviour: `tool_not_called`, `max_calls`, `called_before` and the `argument_*` checks are `undecided` on it (`tool_called` is `broken`), because the agent may have written its call as plain text instead of calling the tool.
+Built-in checks: `equals`, `contains`, `matches`, `not_matches`, `json_schema`, `numeric_within` (on `target: reply`, the last agent message); `tool_called`, `tool_not_called`, `max_calls`, `called_before`, `argument_equals`, `argument_max`, `argument_min`, `loop` (need level 2); `max_steps` (level 2); `max_cost` (any level; zero recorded tokens, or a model call known to have no usage, is undecided unless the known cost is already over the limit). A run with no tool call at all is not evidence about tool behaviour: `tool_not_called`, `max_calls`, `called_before` and the `argument_*` checks are `undecided` on it (`tool_called` is `broken`), because the agent may have written its call as plain text instead of calling the tool.
 
 `json_schema` takes the schema inline (`schema:`) or as a file inside the project (`schema_file: schemas/reply.json`); give exactly one.
 
@@ -328,7 +328,7 @@ Exit codes (`should` promises and `warn` rules are reported but never change the
 | 3 | Bad usage, config or charter, for example a case that tests a promise the charter lacks, or an invalid `gate.yaml`. |
 | 4 | A run could not finish (unmocked tool, exhausted mock sequence, a run limit passed, agent cannot be loaded). Wins over 1 and 2. |
 
-The report on stdout lists the broken verdicts first, then the undecided ones (`must_never`, then `must`, then `should`), then the promise, gate and run tables, then totals: runs (completed, agent errors and infrastructure failures counted apart), verdicts, and cost as token counts and seconds (no money amount). `--output json|yaml` prints the same data, with `broken`, `undecided`, `totals`, `gate` and `incomplete` keys. `--no-color` and `NO_COLOR` give plain text with no escape codes. The report makes no legal or regulatory compliance claim.
+The report on stdout lists the broken verdicts first, then the undecided ones (`must_never`, then `must`, then `should`), then the promise, gate and run tables, then totals: runs (completed, agent errors and infrastructure failures counted apart), verdicts, and cost as token counts and seconds (no money amount), plus the number of model calls with no usage when there are any (`unmetered_calls` in JSON and YAML, always present). `--output json|yaml` prints the same data, with `broken`, `undecided`, `totals`, `gate` and `incomplete` keys. `--no-color` and `NO_COLOR` give plain text with no escape codes. The report makes no legal or regulatory compliance claim.
 
 **Run limits.** `limits:` in `vow.yaml` stops a runaway agent. Each case run, all its turns together, gets `max_steps` steps (default 20) and `max_seconds` of agent time (default 60). A step is a tool call or an agent reply, as the `max_steps` check counts them. A tool call past the step limit is refused before it runs, and the run is `failed` even if the agent catches the error. `COVENANT_LIMITS_MAX_STEPS` and `COVENANT_LIMITS_MAX_SECONDS` override the file. Only calls to `@tool` functions can be counted and stopped, so an agent looping without them is bounded by `max_seconds` alone. On a timeout an `async` agent is cancelled (one that blocks the event loop is only failed once it returns). A synchronous agent cannot be killed: it is abandoned, its later `@tool` calls are refused, but whatever else it is doing continues until the command exits. Cost is limited separately, below.
 
@@ -353,14 +353,25 @@ limits:
 
 Call `record_usage` after each model call. The counts appear on the trace and in the report's totals, and the `max_cost` check uses them (its prices are its own parameters in `charter.yaml`). Outside a run the call does nothing.
 
-When the reported tokens of a case run, all its turns together, cost more than `max_cost_usd`, `record_usage` raises and the run is `failed` (exit 4), even if the agent catches the error. A total equal to the limit passes, and the other cases still run. The limit applies only when both prices are set; `COVENANT_LIMITS_MAX_COST_USD`, `COVENANT_LIMITS_INPUT_PER_1K` and `COVENANT_LIMITS_OUTPUT_PER_1K` override the file. If you set `max_cost_usd` but it cannot be applied (no prices, or a run that recorded no tokens), `vow trial run` says so on stderr.
+When the reported tokens of a case run, all its turns together, cost more than `max_cost_usd`, `record_usage` raises and the run is `failed` (exit 4), even if the agent catches the error. A total equal to the limit passes, and the other cases still run. The limit applies only when both prices are set; `COVENANT_LIMITS_MAX_COST_USD`, `COVENANT_LIMITS_INPUT_PER_1K` and `COVENANT_LIMITS_OUTPUT_PER_1K` override the file. If you set `max_cost_usd` but it cannot be applied in full (no prices, a run that recorded no tokens, or model calls with no usage), `vow trial run` says so on stderr; this warning does not change the exit code.
 
 It is not a strict cap:
 
 - Tokens are known only after a model call returns, so a run can overshoot by one call. An agent that reports once at the end is failed only after the money is spent.
-- An agent that never calls `record_usage` is not limited.
-- A call made from a thread you start yourself is not counted unless you copy the context into it (`asyncio.to_thread` does).
-- The `langgraph_agent` and `openai_agent` wrappers (`covenant.adapters.frameworks`) report usage for you, so do not call `record_usage` for the same model calls. LangGraph usage comes from LangChain chat models only (a node that calls a provider SDK itself must report it). With the OpenAI Agents SDK, the tokens of an agent used as a tool are counted at the outer agent's next model call, and are lost if the run fails before that. Either way, a model provider that returns no usage leaves nothing to count.
+- The `langgraph_agent` and `openai_agent` wrappers (`covenant.adapters.frameworks`) report usage for you, so do not call `record_usage` for the same model calls. LangGraph usage comes from LangChain chat models only (a node that calls a provider SDK itself must report it).
+
+**Missing usage.** A partial total is not the full cost. When Covenant sees a model call but not its tokens, it counts the call as *unmetered*: the known cost can still be `broken` or pass the limit, but `max_cost` is never `kept` on it. It detects:
+
+- with `langgraph_agent`, a model call that returned no usage (for example a stream without totals) or that failed, since a failed call may still be billed;
+- with `openai_agent`, a model call of the outer agent that returned no usage or never answered;
+- `record_usage` called on a thread you started without copying the context (`asyncio.to_thread` copies it). Its tokens cannot be tied to a run, so they are not added.
+
+It cannot detect these, so keep a spending limit with your model provider too:
+
+- a direct provider client call that never calls `record_usage`, also inside a LangGraph step;
+- a LangChain call on a thread you started without copying the context;
+- retries made inside the provider's client;
+- with the OpenAI Agents SDK, a failed call or a reply without usage inside an agent used as a tool (the calls that did report are counted, also when the run fails).
 
 **Interrupting a run.** Ctrl-C keeps every run that already finished (trace and verdicts are stored as each one ends), skips the rest and marks the run `incomplete` in `.covenant/runs/<run-id>/run.yaml` and in every output. An interrupted run never exits 0: it exits 1 if something is already broken, else 2. A process that dies without a chance to clean up leaves `run.yaml` saying `incomplete` as well. The report does not wait for a synchronous agent's current call, which is cut off when the command exits, so a real (`live`) tool can be left part way through. An `async` agent is cancelled, so one that blocks the event loop still delays the report.
 

@@ -90,6 +90,7 @@ def test_trial_run_max_cost_check_follows_reported_tokens(
     cost = data["totals"]["cost"]
     assert data["promises"][0]["status"] == status
     assert (cost["input_tokens"], cost["output_tokens"]) == tokens
+    assert cost["unmetered_calls"] == (1 if function == "partial" else 0)
 
 
 def test_trial_run_over_the_cost_limit_exits_4_and_names_it(
