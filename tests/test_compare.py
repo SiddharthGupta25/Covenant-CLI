@@ -5,7 +5,16 @@ from __future__ import annotations
 import pytest
 
 from covenant.core.charter_schema import PromiseKind
-from covenant.core.compare import CaseComparison, Label, compare_runs
+from covenant.core.compare import (
+    CaseComparison,
+    Label,
+    ProjectChanges,
+    VersionChange,
+    compare_projects,
+    compare_runs,
+)
+from covenant.core.fingerprint import Fingerprints
+from covenant.core.project_schema import Versions
 from covenant.core.verdict import VerdictStatus
 from covenant.core.verdicts_file import RecordedVerdict, VerdictsFile
 
@@ -154,3 +163,24 @@ def test_compare_runs_mixed_case_takes_the_worst_label(
     [case] = _compare([_run("a", p=better[0], q=worse[0])], [_run("a", p=better[1], q=worse[1])])
 
     assert case.label is case.changes[1].label
+
+
+def test_compare_projects_reports_each_difference_and_ignores_added_cases() -> None:
+    before = Fingerprints(charter="c1", cases={"a": "1", "b": "1", "gone": "1"}, tools="t1")
+    after = Fingerprints(charter="c1", cases={"a": "1", "b": "2", "added": "1"}, tools="t2")
+
+    changes = compare_projects(before, after, Versions(prompt="p1"), Versions(prompt="p2"))
+
+    assert changes == ProjectChanges(
+        charter=False,
+        tools=True,
+        cases=("b",),
+        versions=(VersionChange("prompt", "p1", "p2"),),
+    )
+    assert changes.any
+
+
+def test_compare_projects_identical_inputs_report_nothing() -> None:
+    same = Fingerprints(charter="c", cases={"a": "1"}, tools="t")
+
+    assert not compare_projects(same, same, Versions(), Versions()).any

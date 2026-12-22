@@ -1,4 +1,4 @@
-"""Compare the verdicts of a run with those of a pin (VL-70).
+"""Compare a run with a pin: its verdicts, and what changed in the project (VL-70).
 
 Verdicts are matched by case run and promise, then rolled up to one label per
 case. `for_each` rows are matched by number, so reordering a dataset compares
@@ -13,6 +13,8 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 from covenant.core.charter_schema import PromiseKind
+from covenant.core.fingerprint import Fingerprints
+from covenant.core.project_schema import Versions
 from covenant.core.verdict import VerdictStatus
 from covenant.core.verdicts_file import RecordedVerdict, VerdictsFile
 
@@ -178,3 +180,46 @@ def _label(old: VerdictStatus | None, new: VerdictStatus | None, case_is_new: bo
         # A break on a new row or promise of a pinned case counts as broken, not just new.
         return Label.BROKEN if new is VerdictStatus.BROKEN else Label.NEW
     return _TRANSITIONS[old, new]
+
+
+@dataclass(frozen=True)
+class VersionChange:
+    """A `versions:` label that differs: `agent`, `model` or `prompt`."""
+
+    name: str
+    before: str
+    after: str
+
+
+@dataclass(frozen=True)
+class ProjectChanges:
+    """What differs in the project between the pin's run and the compared run."""
+
+    charter: bool
+    tools: bool
+    cases: tuple[str, ...]
+    """Ids of cases on both sides whose file or dataset rows changed."""
+    versions: tuple[VersionChange, ...]
+
+    @property
+    def any(self) -> bool:
+        """True if anything covered by a fingerprint or version label differs."""
+        return self.charter or self.tools or bool(self.cases or self.versions)
+
+
+def compare_projects(
+    pinned: Fingerprints,
+    current: Fingerprints,
+    pinned_versions: Versions,
+    current_versions: Versions,
+) -> ProjectChanges:
+    """What changed. Added and removed cases are left to the per-case labels."""
+    shared = pinned.cases.keys() & current.cases.keys()
+    old = pinned_versions.model_dump()
+    new = current_versions.model_dump()
+    return ProjectChanges(
+        charter=pinned.charter != current.charter,
+        tools=pinned.tools != current.tools,
+        cases=tuple(sorted(c for c in shared if pinned.cases[c] != current.cases[c])),
+        versions=tuple(VersionChange(n, old[n], new[n]) for n in old if old[n] != new[n]),
+    )
