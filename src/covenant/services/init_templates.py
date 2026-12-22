@@ -10,7 +10,9 @@ agent:
   adapter: python
   target: my_agent.app:run   # change to your agent's module:function
 tools: {}
-limits: {max_steps: 20, max_seconds: 60, max_cost_usd: 2.00}
+limits: {max_steps: 20, max_seconds: 60}
+# To cap cost, add max_cost_usd, input_per_1k and output_per_1k (your model's USD
+# prices) to limits, and report tokens from your agent with covenant.record_usage.
 run: {repeat: 1, concurrency: 1}
 privacy:
   redact:

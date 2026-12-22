@@ -147,6 +147,38 @@ def test_project_config_invalid_value_is_located(snippet: str, field: str) -> No
     assert errors[0].line is not None
 
 
+@pytest.mark.parametrize(
+    ("snippet", "prices"),
+    [
+        ("limits: {max_cost_usd: 1}", (None, None)),
+        ("limits: {input_per_1k: 0.003, output_per_1k: 0.015}", (0.003, 0.015)),
+        ("limits: {input_per_1k: 0, output_per_1k: 0}", (0, 0)),  # a free local model
+    ],
+)
+def test_project_config_token_prices_are_optional(
+    snippet: str, prices: tuple[float | None, float | None]
+) -> None:
+    limits = _load(_PYTHON_AGENT + snippet + "\n").limits
+
+    assert (limits.input_per_1k, limits.output_per_1k) == prices
+
+
+@pytest.mark.parametrize("price", ["input_per_1k", "output_per_1k"])
+def test_project_config_one_token_price_alone_is_rejected(price: str) -> None:
+    errors = _errors(_PYTHON_AGENT + f"limits: {{{price}: 0.01}}\n")
+
+    assert errors[0].field == "limits"
+    assert errors[0].line is not None
+    assert "together" in errors[0].message
+
+
+@pytest.mark.parametrize("value", ["-0.1", ".inf", ".nan", "cheap"])
+def test_project_config_bad_token_price_is_located(value: str) -> None:
+    errors = _errors(_PYTHON_AGENT + f"limits: {{input_per_1k: {value}, output_per_1k: 1}}\n")
+
+    assert errors[0].field == "limits.input_per_1k"
+
+
 @pytest.mark.parametrize("pattern", ["(unclosed", "[z-a]", "a{99999999999}"])
 def test_project_config_invalid_redaction_pattern_is_located(pattern: str) -> None:
     text = _PYTHON_AGENT + f"privacy:\n  redact:\n    patterns: ['ok', '{pattern}']\n"

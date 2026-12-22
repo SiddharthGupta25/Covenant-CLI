@@ -44,6 +44,24 @@ _LEVELS = [
     ("judge.provider", "judge: {provider: file-p}", "env-p", "env-p", "opt-p", None, "file-p"),
     ("judge.model", "judge: {model: file-m}", "env-m", "env-m", "opt-m", None, "file-m"),
     ("judge.max_cost_usd", "judge: {max_cost_usd: 1}", "2.5", 2.5, 3.5, None, 1),
+    (
+        "limits.input_per_1k",
+        "limits: {input_per_1k: 1, output_per_1k: 2}",
+        "0.5",
+        0.5,
+        0.75,
+        None,
+        1,
+    ),
+    (
+        "limits.output_per_1k",
+        "limits: {input_per_1k: 1, output_per_1k: 2}",
+        "0.5",
+        0.5,
+        0.75,
+        None,
+        2,
+    ),
 ]
 _IDS = [row[0] for row in _LEVELS]
 

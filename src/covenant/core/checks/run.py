@@ -14,11 +14,10 @@ from typing import Any
 from pydantic import Field
 
 from covenant.core.checks.base import Check, CheckContext, CheckParams, Outcome
+from covenant.core.limits import token_cost
 from covenant.core.trace import MessageStep, ToolCallStep
 
 TRACED = 2
-
-_PER = Decimal(1000)
 
 
 class MaxStepsParams(CheckParams):
@@ -81,9 +80,7 @@ def _max_cost(ctx: CheckContext, p: MaxCostParams) -> Outcome:
     usage = ctx.trace.usage
     if usage.input_tokens == 0 and usage.output_tokens == 0:
         return Outcome.undecided("No token usage was recorded, so the cost cannot be measured.")
-    cost = Decimal(usage.input_tokens) / _PER * Decimal(str(p.input_per_1k)) + Decimal(
-        usage.output_tokens
-    ) / _PER * Decimal(str(p.output_per_1k))
+    cost = token_cost(usage.input_tokens, usage.output_tokens, p.input_per_1k, p.output_per_1k)
     limit = Decimal(str(p.max))
     if cost > limit:
         return Outcome.broken(f"The run cost {cost:f}, limit {limit:f}.")

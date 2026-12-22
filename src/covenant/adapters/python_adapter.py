@@ -305,7 +305,11 @@ class PythonAdapter:
             started_at=started_at,
             steps=list(steps),
             errors=errors,
-            usage=Usage(seconds=seconds),
+            usage=Usage(
+                input_tokens=recorder.input_tokens,
+                output_tokens=recorder.output_tokens,
+                seconds=seconds,
+            ),
         )
         if failure is not None:
             failure.trace = trace

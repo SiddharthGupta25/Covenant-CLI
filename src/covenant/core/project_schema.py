@@ -54,6 +54,16 @@ class Limits(CovenantModel):
     max_steps: int = Field(default=20, gt=0)
     max_seconds: float = Field(default=60.0, gt=0)
     max_cost_usd: float = Field(default=2.00, ge=0)
+    input_per_1k: float | None = Field(default=None, ge=0, allow_inf_nan=False)
+    """USD per 1000 input tokens. There is no built-in price table."""
+    output_per_1k: float | None = Field(default=None, ge=0, allow_inf_nan=False)
+    """USD per 1000 output tokens."""
+
+    @model_validator(mode="after")
+    def _prices_set_together(self) -> Self:
+        if (self.input_per_1k is None) != (self.output_per_1k is None):
+            raise ValueError("Set `input_per_1k` and `output_per_1k` together, or neither.")
+        return self
 
 
 class RunConfig(CovenantModel):

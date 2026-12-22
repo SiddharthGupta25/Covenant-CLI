@@ -1,4 +1,4 @@
-"""The active run's record of tool calls, shared with the `@tool` decorator (VL-26, VL-27).
+"""The active run's record of tool calls and token usage (VL-25, VL-26, VL-27).
 
 An adapter opens `recording(RunRecorder(...))` around one agent run. Inside it,
 every `@tool` call is answered by the case's mocks (mocked mode) or by the real
@@ -13,6 +13,7 @@ exception, so the adapter can still fail the whole run afterwards.
 from __future__ import annotations
 
 import asyncio
+import threading
 import time
 from collections.abc import Awaitable, Callable, Iterator
 from contextlib import contextmanager
@@ -77,6 +78,26 @@ class RunRecorder:
         self.async_sleep = async_sleep
         self.calls: list[RecordedCall] = []
         self.failure: RunFailure | None = None
+        self.input_tokens = 0
+        self.output_tokens = 0
+        self._usage_lock = threading.Lock()  # an agent may call models in parallel
+
+    def add_usage(self, input_tokens: int, output_tokens: int) -> None:
+        """Add one model call's tokens. `record_usage` validates them first.
+
+        The tokens are kept even when they pass the cost limit; the
+        `CostLimitError` is then remembered on `failure` and raised.
+        """
+        with self._usage_lock:
+            self.input_tokens += input_tokens
+            self.output_tokens += output_tokens
+            if self._budget is None:
+                return
+            try:
+                self._budget.spend_tokens(input_tokens, output_tokens)
+            except RunFailure as exc:
+                self.failure = self.failure or exc
+                raise
 
     def mock_outcome(self, tool: str) -> MockOutcome | None:
         """The mocked outcome for the next call, or None when the real tool runs.

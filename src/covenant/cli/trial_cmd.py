@@ -129,6 +129,8 @@ def run_command(
             f"{name}: no tool calls were recorded but vow.yaml declares tools; "
             "decorate them with @tool so tool checks can run."
         )
+    if summary.cost_warning is not None:
+        printer.warning(summary.cost_warning)
     if summary.incomplete and summary.aborted is None:
         printer.warning(
             f"interrupted: {len(summary.cases)} of {summary.runs_planned} runs finished; "
