@@ -3,12 +3,16 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import pytest
 
 from covenant.cli.app import run
 from covenant.core.exit_codes import ExitCode
+
+# On CI, usage errors are styled even with NO_COLOR, which splits words such as `--against`.
+_STYLE_CODES = re.compile("\x1b\\[[0-9;]*m")
 
 
 def _write(path: Path, text: str) -> None:
@@ -203,7 +207,7 @@ def test_trial_diff_refusal_exits_3_with_nothing_on_stdout(
     assert run(["trial", "diff", str(root), *args]) == ExitCode.USAGE_ERROR
 
     out, err = capsys.readouterr()
-    assert message in err
+    assert message in _STYLE_CODES.sub("", err)
     assert out == ""
 
 
