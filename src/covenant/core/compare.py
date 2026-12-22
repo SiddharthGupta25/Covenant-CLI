@@ -23,8 +23,18 @@ class Label(StrEnum):
     """What happened to a case, or to one promise on one case run, since the pin."""
 
     BROKEN = "broken"
+    """Newly broken."""
+    BROKEN_UNDECIDED = "broken (undecided)"
+    """Was kept, now undecided."""
+    STILL_BROKEN = "still broken"
+    UNCONFIRMED = "unconfirmed"
+    """Was broken, now undecided: not seen breaking, but not shown fixed."""
+    STILL_UNDECIDED = "still undecided"
     FIXED = "fixed"
+    NOW_KEPT = "now kept"
+    """Was undecided, now kept."""
     UNCHANGED = "unchanged"
+    """Kept then and now."""
     NEW = "new"
     REMOVED = "removed"
     NOT_COMPARED = "not compared"
@@ -32,11 +42,7 @@ class Label(StrEnum):
 
 @dataclass(frozen=True)
 class PromiseChange:
-    """One promise on one case run; `before` or `after` is None if that side has no verdict.
-
-    `broken` covers a new break and `kept` turning `undecided`; `before` and
-    `after` tell them apart. Only `broken` to `kept` is `fixed`.
-    """
+    """One promise on one case run; `before` or `after` is None if that side has no verdict."""
 
     case_run: str
     promise: str
@@ -58,6 +64,30 @@ class CaseComparison:
 
 Verdicts = dict[tuple[str, str], RecordedVerdict]
 """(case run, promise) -> verdict."""
+
+# A pinned case takes the first of these that any of its changes has, else `unchanged`.
+_WORST_FIRST = (
+    Label.BROKEN,
+    Label.BROKEN_UNDECIDED,
+    Label.STILL_BROKEN,
+    Label.UNCONFIRMED,
+    Label.STILL_UNDECIDED,
+    Label.FIXED,
+    Label.NOW_KEPT,
+    Label.NEW,
+)
+
+_TRANSITIONS = {
+    (VerdictStatus.KEPT, VerdictStatus.KEPT): Label.UNCHANGED,
+    (VerdictStatus.KEPT, VerdictStatus.BROKEN): Label.BROKEN,
+    (VerdictStatus.KEPT, VerdictStatus.UNDECIDED): Label.BROKEN_UNDECIDED,
+    (VerdictStatus.BROKEN, VerdictStatus.KEPT): Label.FIXED,
+    (VerdictStatus.BROKEN, VerdictStatus.BROKEN): Label.STILL_BROKEN,
+    (VerdictStatus.BROKEN, VerdictStatus.UNDECIDED): Label.UNCONFIRMED,
+    (VerdictStatus.UNDECIDED, VerdictStatus.KEPT): Label.NOW_KEPT,
+    (VerdictStatus.UNDECIDED, VerdictStatus.BROKEN): Label.BROKEN,
+    (VerdictStatus.UNDECIDED, VerdictStatus.UNDECIDED): Label.STILL_UNDECIDED,
+}
 
 
 def compare_runs(
@@ -120,12 +150,8 @@ def _compare_case(case: str, before: Verdicts, after: Verdicts, exists: bool) ->
         label = Label.REMOVED
     elif not before:
         label = Label.NEW
-    elif Label.BROKEN in labels:
-        label = Label.BROKEN
-    elif Label.FIXED in labels:
-        label = Label.FIXED
     else:
-        label = Label.UNCHANGED
+        label = next((worst for worst in _WORST_FIRST if worst in labels), Label.UNCHANGED)
     return CaseComparison(case, label, changes)
 
 
@@ -148,13 +174,7 @@ def _label(old: VerdictStatus | None, new: VerdictStatus | None, case_is_new: bo
         return Label.REMOVED
     if case_is_new:
         return Label.NEW
-    # A break on a new row or promise of a pinned case counts as broken, not just new.
-    if new is VerdictStatus.BROKEN and old is not VerdictStatus.BROKEN:
-        return Label.BROKEN
     if old is None:
-        return Label.NEW
-    if old is VerdictStatus.KEPT and new is VerdictStatus.UNDECIDED:
-        return Label.BROKEN
-    if old is VerdictStatus.BROKEN and new is VerdictStatus.KEPT:
-        return Label.FIXED
-    return Label.UNCHANGED
+        # A break on a new row or promise of a pinned case counts as broken, not just new.
+        return Label.BROKEN if new is VerdictStatus.BROKEN else Label.NEW
+    return _TRANSITIONS[old, new]

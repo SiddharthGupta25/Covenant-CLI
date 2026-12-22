@@ -38,13 +38,13 @@ def _compare(
     [
         (KEPT, KEPT, Label.UNCHANGED),
         (KEPT, BROKEN, Label.BROKEN),
-        (KEPT, UNDECIDED, Label.BROKEN),
+        (KEPT, UNDECIDED, Label.BROKEN_UNDECIDED),
         (BROKEN, KEPT, Label.FIXED),
-        (BROKEN, BROKEN, Label.UNCHANGED),
-        (BROKEN, UNDECIDED, Label.UNCHANGED),
-        (UNDECIDED, KEPT, Label.UNCHANGED),
+        (BROKEN, BROKEN, Label.STILL_BROKEN),
+        (BROKEN, UNDECIDED, Label.UNCONFIRMED),
+        (UNDECIDED, KEPT, Label.NOW_KEPT),
         (UNDECIDED, BROKEN, Label.BROKEN),
-        (UNDECIDED, UNDECIDED, Label.UNCHANGED),
+        (UNDECIDED, UNDECIDED, Label.STILL_UNDECIDED),
     ],
 )
 def test_compare_runs_status_transition_gets_label(
@@ -87,7 +87,7 @@ def test_compare_runs_case_left_out_of_run_is_not_compared(before: list[Verdicts
 
 @pytest.mark.parametrize(
     ("status", "case_label", "change_label"),
-    [(BROKEN, Label.BROKEN, Label.BROKEN), (UNDECIDED, Label.UNCHANGED, Label.NEW)],
+    [(BROKEN, Label.BROKEN, Label.BROKEN), (UNDECIDED, Label.NEW, Label.NEW)],
 )
 def test_compare_runs_promise_added_to_pinned_case(
     status: VerdictStatus, case_label: Label, change_label: Label
@@ -134,3 +134,23 @@ def test_compare_runs_change_carries_the_current_promise_kind() -> None:
 
 def test_compare_runs_nothing_at_all_is_empty() -> None:
     assert _compare([], [], project=(), pinned=()) == []
+
+
+@pytest.mark.parametrize(
+    ("worse", "better"),
+    [
+        ((KEPT, BROKEN), (KEPT, UNDECIDED)),
+        ((KEPT, UNDECIDED), (BROKEN, BROKEN)),
+        ((BROKEN, BROKEN), (BROKEN, UNDECIDED)),
+        ((BROKEN, UNDECIDED), (UNDECIDED, UNDECIDED)),
+        ((UNDECIDED, UNDECIDED), (BROKEN, KEPT)),
+        ((BROKEN, KEPT), (UNDECIDED, KEPT)),
+        ((UNDECIDED, KEPT), (KEPT, KEPT)),
+    ],
+)
+def test_compare_runs_mixed_case_takes_the_worst_label(
+    worse: tuple[VerdictStatus, VerdictStatus], better: tuple[VerdictStatus, VerdictStatus]
+) -> None:
+    [case] = _compare([_run("a", p=better[0], q=worse[0])], [_run("a", p=better[1], q=worse[1])])
+
+    assert case.label is case.changes[1].label
