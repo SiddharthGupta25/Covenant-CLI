@@ -27,6 +27,8 @@ SETTINGS: dict[str, type] = {
     "limits.max_steps": int,
     "limits.max_seconds": float,
     "limits.max_cost_usd": float,
+    "limits.input_per_1k": float,
+    "limits.output_per_1k": float,
     "run.repeat": int,
     "run.concurrency": int,
     "explain.context_steps": int,

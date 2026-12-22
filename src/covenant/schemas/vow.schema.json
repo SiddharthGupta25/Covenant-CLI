@@ -124,6 +124,19 @@
       "additionalProperties": false,
       "description": "Hard stops for one run.",
       "properties": {
+        "input_per_1k": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Input Per 1K"
+        },
         "max_cost_usd": {
           "default": 2.0,
           "minimum": 0,
@@ -141,6 +154,19 @@
           "exclusiveMinimum": 0,
           "title": "Max Steps",
           "type": "integer"
+        },
+        "output_per_1k": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Output Per 1K"
         }
       },
       "title": "Limits",
