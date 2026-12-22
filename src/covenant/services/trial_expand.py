@@ -38,7 +38,7 @@ def expand_case(case: ProjectCase, root: Path) -> list[CaseRun]:
         messages = (model.input,) if model.input is not None else tuple(t.user for t in model.turns)
         return [CaseRun(case, model.id, messages)]
     template = model.input or ""  # the schema guarantees `input` with `for_each`
-    rows = _load_rows(case, root)
+    rows = load_rows(case, root)
     runs: list[CaseRun] = []
     problems: list[LocatedError] = []
     for number, row in enumerate(rows, start=1):
@@ -71,7 +71,8 @@ def _text(value: Scalar) -> str:
     return str(value)
 
 
-def _load_rows(case: ProjectCase, root: Path) -> list[dict[str, Scalar]]:
+def load_rows(case: ProjectCase, root: Path) -> list[dict[str, Scalar]]:
+    """The dataset rows of a `for_each` case. Raises `ConfigError` (exit 3) if unusable."""
     reference = case.model.for_each or ""
     target = (root / reference).resolve()
     if not target.is_relative_to(root.resolve()):
