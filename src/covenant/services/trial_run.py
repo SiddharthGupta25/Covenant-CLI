@@ -19,7 +19,7 @@ from covenant.adapters.base import AdapterError
 from covenant.adapters.python_adapter import PythonAdapter, ToolCheck
 from covenant.core.case_schema import MockSpec
 from covenant.core.exit_codes import ExitCode
-from covenant.core.limits import RunBudget
+from covenant.core.limits import CostLimit, RunBudget
 from covenant.core.mocks import MockState, RunFailure
 from covenant.core.project_schema import Limits
 from covenant.core.trace import Trace
@@ -34,6 +34,14 @@ def case_mocks(run: CaseRun) -> dict[str, MockSpec] | None:
     """
     model = run.case.model
     return model.mocks if "mocks" in model.model_fields_set else None
+
+
+def _budget(limits: Limits) -> RunBudget:
+    """A fresh budget for one case. Cost is limited only when both prices are set."""
+    cost = None
+    if limits.input_per_1k is not None and limits.output_per_1k is not None:
+        cost = CostLimit(limits.max_cost_usd, limits.input_per_1k, limits.output_per_1k)
+    return RunBudget(limits.max_steps, limits.max_seconds, cost)
 
 
 async def run_case(run: CaseRun, target: str, project_dir: Path) -> Trace:
@@ -65,7 +73,7 @@ async def run_case_with_level(
     adapter = PythonAdapter(target, project_dir, mocks=mocks, check_tools=check_tools)
     state = None if mocks is None else MockState(mocks)
     session: dict[str, Any] = {}
-    budget = None if limits is None else RunBudget(limits.max_steps, limits.max_seconds)
+    budget = None if limits is None else _budget(limits)
     traces: list[Trace] = []
     for message in run.messages:
         try:

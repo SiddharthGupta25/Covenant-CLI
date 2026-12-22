@@ -83,10 +83,21 @@ class RunRecorder:
         self._usage_lock = threading.Lock()  # an agent may call models in parallel
 
     def add_usage(self, input_tokens: int, output_tokens: int) -> None:
-        """Add one model call's tokens. `record_usage` validates them first."""
+        """Add one model call's tokens. `record_usage` validates them first.
+
+        The tokens are kept even when they pass the cost limit; the
+        `CostLimitError` is then remembered on `failure` and raised.
+        """
         with self._usage_lock:
             self.input_tokens += input_tokens
             self.output_tokens += output_tokens
+            if self._budget is None:
+                return
+            try:
+                self._budget.spend_tokens(input_tokens, output_tokens)
+            except RunFailure as exc:
+                self.failure = self.failure or exc
+                raise
 
     def mock_outcome(self, tool: str) -> MockOutcome | None:
         """The mocked outcome for the next call, or None when the real tool runs.

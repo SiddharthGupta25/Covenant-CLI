@@ -5,7 +5,9 @@
     record_usage(input_tokens=812, output_tokens=64)
 
 Call it after each model call; the counts of one run add up on its trace.
-Outside a Covenant run it does nothing.
+Outside a Covenant run it does nothing. In `vow trial run`, a call that takes
+the case past `limits.max_cost_usd` raises, and the case fails even if the
+agent catches the error.
 """
 
 from __future__ import annotations
