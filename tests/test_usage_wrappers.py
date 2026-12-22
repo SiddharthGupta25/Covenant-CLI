@@ -7,6 +7,7 @@ libraries with fake models, and run only where those libraries are installed.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import sys
 import types
 from collections.abc import Awaitable, Callable
@@ -19,18 +20,29 @@ from covenant.adapters.recording import RunRecorder, recording
 from covenant.core.limits import CostLimit, CostLimitError, RunBudget
 
 
-def _run(
-    wrapped: Callable[[str], Awaitable[str]], budget: RunBudget | None = None
-) -> tuple[int, int]:
-    """Call a wrapped agent inside a run and return the tokens it recorded."""
-    recorder = RunRecorder(budget=budget)
+def _record(wrapped: Callable[[str], Awaitable[str]], recorder: RunRecorder) -> None:
+    """Call a wrapped agent inside a run that records onto `recorder`."""
 
     async def call() -> None:
         with recording(recorder):
             await wrapped("hi")
 
     asyncio.run(call())
+
+
+def _run(
+    wrapped: Callable[[str], Awaitable[str]], budget: RunBudget | None = None
+) -> tuple[int, int]:
+    """Call a wrapped agent inside a run and return the tokens it recorded."""
+    recorder = RunRecorder(budget=budget)
+    _record(wrapped, recorder)
     return recorder.input_tokens, recorder.output_tokens
+
+
+def _unmetered(wrapped: Callable[[str], Awaitable[str]]) -> int:
+    recorder = RunRecorder()
+    _record(wrapped, recorder)
+    return recorder.unmetered_calls
 
 
 def _tight_budget() -> RunBudget:
@@ -112,6 +124,36 @@ def test_langgraph_agent_cost_limit_stops_the_graph_at_that_call() -> None:
         _run(langgraph_agent(graph), _tight_budget())
 
     assert graph.finished_calls == 0
+
+
+@pytest.mark.usefixtures("fake_langchain")
+@pytest.mark.parametrize(
+    "results, unmetered",
+    [
+        ([_llm_result({"input_tokens": 10, "output_tokens": 2})], 0),
+        ([_llm_result({"input_tokens": 10, "output_tokens": 2}), _llm_result(None)], 1),
+        ([_llm_result(None, None)], 2),  # one batch per prompt
+        ([types.SimpleNamespace(generations=[[]])], 1),
+    ],
+)
+def test_langgraph_agent_counts_model_calls_without_usage(
+    results: list[Any], unmetered: int
+) -> None:
+    assert _unmetered(langgraph_agent(_Graph(*results))) == unmetered
+
+
+class _FailingGraph(_Runnable):
+    """A graph that survives a failed model call."""
+
+    async def ainvoke(self, payload: Any, config: dict[str, Any]) -> Any:
+        for handler in config["callbacks"]:
+            handler.on_llm_error(TimeoutError(), run_id="r")
+        return {"messages": [types.SimpleNamespace(content="done")]}
+
+
+@pytest.mark.usefixtures("fake_langchain")
+def test_langgraph_agent_counts_a_failed_model_call() -> None:
+    assert _unmetered(langgraph_agent(_FailingGraph())) == 1
 
 
 # --- OpenAI Agents SDK, with a fake `agents` module ----------------------------------
@@ -211,6 +253,40 @@ def test_langgraph_agent_real_graph_records_usage() -> None:
 def test_langgraph_agent_real_graph_raises_the_cost_limit() -> None:
     with pytest.raises(CostLimitError):
         _run(langgraph_agent(_real_graph()), _tight_budget())
+
+
+@pytest.mark.parametrize("streamed", [False, True])
+def test_langgraph_agent_real_model_without_usage_is_unmetered(streamed: bool) -> None:
+    runnables = pytest.importorskip("langchain_core.runnables")
+    fakes = pytest.importorskip("langchain_core.language_models.fake_chat_models")
+    messages = pytest.importorskip("langchain_core.messages")
+    model = fakes.GenericFakeChatModel(messages=iter([messages.AIMessage(content="a b")]))
+
+    def node(state: Any, config: Any) -> Any:
+        if streamed:
+            return {"messages": list(model.stream("hi", config=config))}
+        return {"messages": [model.invoke("hi", config=config)]}
+
+    assert _unmetered(langgraph_agent(runnables.RunnableLambda(node))) == 1
+
+
+def test_langgraph_agent_real_model_that_fails_is_unmetered() -> None:
+    runnables = pytest.importorskip("langchain_core.runnables")
+    fakes = pytest.importorskip("langchain_core.language_models.fake_chat_models")
+    messages = pytest.importorskip("langchain_core.messages")
+
+    def fail() -> Any:
+        raise ValueError("maybe billed")
+        yield
+
+    model = fakes.GenericFakeChatModel(messages=fail())
+
+    def node(state: Any, config: Any) -> Any:
+        with contextlib.suppress(ValueError):
+            model.invoke("hi", config=config)
+        return {"messages": [messages.AIMessage(content="gave up")]}
+
+    assert _unmetered(langgraph_agent(runnables.RunnableLambda(node))) == 1
 
 
 def _real_agent() -> Any:

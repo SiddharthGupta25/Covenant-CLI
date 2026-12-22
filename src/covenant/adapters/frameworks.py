@@ -9,7 +9,8 @@ Use in your own module, then point `vow.yaml` at the result:
 Covenant depends on no framework: each wrapper imports its library only when
 the agent is called. The wrappers return the final reply and report the token
 usage of the framework's model calls through `record_usage`, so do not report
-those calls again yourself. Tool calls are recorded only for tools wrapped with
+those calls again yourself. A model call the wrapper sees without usage is
+counted as unmetered. Tool calls are recorded only for tools wrapped with
 `@tool`; without any, a trace reaches level 1.
 """
 
@@ -22,6 +23,7 @@ from collections.abc import Callable, Coroutine
 from typing import Any
 
 from covenant.adapters.base import AdapterError
+from covenant.adapters.recording import note_unmetered_call
 from covenant.usage import record_usage
 
 
@@ -40,7 +42,7 @@ def _text(content: Any) -> str:
 
 
 def _record_llm_result(response: Any) -> None:
-    """Report the usage of one LangChain model call, if its provider gave any.
+    """Report the usage of one LangChain model call, or count it as unmetered.
 
     Only the first generation of each prompt is read: with several, each repeats
     the usage of the whole call.
@@ -53,6 +55,8 @@ def _record_llm_result(response: Any) -> None:
                 input_tokens=usage.get("input_tokens") or 0,
                 output_tokens=usage.get("output_tokens") or 0,
             )
+        else:
+            note_unmetered_call()
 
 
 def _langchain_config(graph: Any) -> dict[str, Any]:
@@ -72,12 +76,20 @@ def _langchain_config(graph: Any) -> dict[str, Any]:
     def on_llm_end(self: Any, response: Any, **kwargs: Any) -> None:
         _record_llm_result(response)
 
+    def on_llm_error(self: Any, error: BaseException, **kwargs: Any) -> None:
+        note_unmetered_call()  # a failed call may still have been billed
+
     handler = type(
         "CovenantUsageHandler",
         (callbacks.BaseCallbackHandler,),
         # Without `raise_error` LangChain swallows the cost limit; `run_inline`
         # keeps the call in the context that holds the run's recorder.
-        {"on_llm_end": on_llm_end, "raise_error": True, "run_inline": True},
+        {
+            "on_llm_end": on_llm_end,
+            "on_llm_error": on_llm_error,
+            "raise_error": True,
+            "run_inline": True,
+        },
     )()
     return {"config": {"callbacks": [handler]}}
 
