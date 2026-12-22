@@ -22,10 +22,11 @@ from covenant.core.charter_schema import Charter, Promise
 from covenant.core.checks import CheckRegistry
 from covenant.core.checks.builtin import builtin_registry
 from covenant.core.exit_codes import ExitCode, UsageError
+from covenant.core.fingerprint import Fingerprints
 from covenant.core.gate_eval import GateResult, PromiseOutcome, evaluate_gate
 from covenant.core.gate_schema import Gate
 from covenant.core.located_error import ConfigError
-from covenant.core.project_schema import Limits, ProjectConfig
+from covenant.core.project_schema import Limits, ProjectConfig, Versions
 from covenant.core.redaction import Redactor
 from covenant.core.run_manifest import RunManifest
 from covenant.core.trace import Usage
@@ -36,6 +37,7 @@ from covenant.core.yaml_loader import LoadedYaml, load_yaml_file
 from covenant.services.check_files import resolve_schema_files
 from covenant.services.check_plugins import load_registry
 from covenant.services.declarations import declaration_check
+from covenant.services.fingerprints import project_fingerprints
 from covenant.services.lint import CHARTER_FILE, GATE_FILE, SUPPORTED_VERSIONS
 from covenant.services.project_checks import (
     ProjectCheckFailure,
@@ -45,7 +47,7 @@ from covenant.services.project_checks import (
 from covenant.services.settings import env_var_name, resolve_settings
 from covenant.services.trial_expand import CaseRun, expand_case
 from covenant.services.trial_run import CaseResult, TrialReport, case_mocks, run_cases
-from covenant.services.trial_select import CaseSelector, load_cases, select_cases
+from covenant.services.trial_select import CaseSelector, ProjectCase, load_cases, select_cases
 from covenant.services.trial_store import (
     allocate_run_id,
     new_run_id,
@@ -218,8 +220,10 @@ def _summarise(result: CaseResult, run_id: str, verdicts: tuple[Verdict, ...]) -
     return CaseSummary(name, COMPLETED, "", *shared)
 
 
-def _expand_selected(root: Path, selector: CaseSelector) -> list[CaseRun]:
-    chosen = select_cases(load_cases(root), selector)
+def _expand_selected(
+    root: Path, cases: Sequence[ProjectCase], selector: CaseSelector
+) -> list[CaseRun]:
+    chosen = select_cases(cases, selector)
     return [run for case in chosen for run in expand_case(case, root)]
 
 
@@ -249,6 +253,9 @@ class TrialPlan:
     """The step, time and cost limits of each case run."""
     cost_limit_set: bool = False
     """True when `vow.yaml` or the environment sets `max_cost_usd`, not just the default."""
+    versions: Versions = field(default_factory=Versions)
+    fingerprints: Fingerprints | None = None
+    """What this plan judges, taken now so that later edits are not attributed to the run."""
 
     @property
     def live_cases(self) -> tuple[str, ...]:
@@ -288,7 +295,8 @@ def plan_trial(
         if gate_path.is_file()
         else None
     )
-    runs = tuple(_expand_selected(root, selector))
+    cases = load_cases(root)
+    runs = tuple(_expand_selected(root, cases, selector))
     _require_known_promises(runs, charter)
     return TrialPlan(
         root,
@@ -304,6 +312,8 @@ def plan_trial(
         charter_source=charter_source,
         limits=limits,
         cost_limit_set=_sets_cost_limit(config, env or {}),
+        versions=config.versions,
+        fingerprints=project_fingerprints(root, loaded, charter_source, charter, cases),
     )
 
 
@@ -424,6 +434,8 @@ class _Recorder:
                     status=status,
                     runs_planned=len(self._plan.runs),
                     runs_done=len(self.summaries),
+                    versions=self._plan.versions,
+                    fingerprints=self._plan.fingerprints,
                 ),
             )
 

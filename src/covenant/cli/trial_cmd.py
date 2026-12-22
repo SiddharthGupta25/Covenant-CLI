@@ -13,6 +13,7 @@ import typer
 from covenant.cli.help import VowCommand
 from covenant.cli.options import NoColorOpt, OutputOpt, QuietOpt, VerboseOpt, apply_shared
 from covenant.cli.output import OutputFormat, Printer
+from covenant.cli.terminal import is_terminal
 from covenant.cli.theme import BROKEN, KEPT, UNDECIDED
 from covenant.core.exit_codes import ExitCode, UsageError, VerdictExit
 from covenant.core.verdict import VerdictStatus
@@ -192,7 +193,7 @@ def _confirm_real_tools(plan: TrialPlan, yes: bool, printer: Printer) -> None:
 
 def _can_ask() -> bool:
     """True when stdin is a terminal a person can answer on."""
-    return sys.stdin.isatty()
+    return is_terminal(sys.stdin)
 
 
 def _ask(question: str) -> bool:

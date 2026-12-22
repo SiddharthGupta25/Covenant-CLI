@@ -72,7 +72,7 @@ def run_dir(project_dir: Path, run_id: str) -> Path:
     return runs_dir(project_dir) / run_id
 
 
-def _write_yaml(path: Path, data: dict[str, Any]) -> None:
+def write_yaml(path: Path, data: dict[str, Any]) -> None:
     """Write `data` as block-style YAML with LF endings, creating the folder."""
     yaml = YAML(typ="safe")
     yaml.default_flow_style = False
@@ -86,7 +86,7 @@ def _write_yaml(path: Path, data: dict[str, Any]) -> None:
 def save_trace(project_dir: Path, run_id: str, case_run_id: str, trace: Trace) -> Path:
     """Write `trace` and return its path. Creates folders; overwrites an existing file."""
     path = run_dir(project_dir, run_id) / f"{case_run_id}.yaml"
-    _write_yaml(path, {"version": TRACE_VERSION, **trace.model_dump(mode="json")})
+    write_yaml(path, {"version": TRACE_VERSION, **trace.model_dump(mode="json")})
     return path
 
 
@@ -96,7 +96,7 @@ def save_verdicts(project_dir: Path, verdicts: VerdictsFile) -> Path:
     Case ids are `[a-z0-9-]`, so a trace file `<id>.yaml` never collides with it.
     """
     path = run_dir(project_dir, verdicts.run_id) / f"{verdicts.case}.verdicts.yaml"
-    _write_yaml(path, verdicts.model_dump(mode="json"))
+    write_yaml(path, verdicts.model_dump(mode="json"))
     return path
 
 
@@ -114,7 +114,7 @@ def load_trace(path: Path) -> Trace:
 def save_manifest(project_dir: Path, manifest: RunManifest) -> Path:
     """Write `run.yaml` in the run folder (overwriting the earlier one) and return its path."""
     path = run_dir(project_dir, manifest.run_id) / MANIFEST_FILE
-    _write_yaml(path, manifest.model_dump(mode="json"))
+    write_yaml(path, manifest.model_dump(mode="json"))
     return path
 
 

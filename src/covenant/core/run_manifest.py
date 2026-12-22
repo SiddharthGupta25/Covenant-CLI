@@ -11,6 +11,8 @@ from typing import Annotated, Literal, Self
 
 from pydantic import Field, model_validator
 
+from covenant.core.fingerprint import Fingerprints
+from covenant.core.project_schema import Versions
 from covenant.core.schema_base import CovenantModel
 
 MANIFEST_VERSION = 1
@@ -18,13 +20,16 @@ RunStatus = Literal["complete", "incomplete"]
 
 
 class RunManifest(CovenantModel):
-    """`run.yaml`: the run id, whether it finished, and how many runs were planned and done."""
+    """`run.yaml`: the run id, whether it finished, how many runs were planned and done,
+    and what was judged (VL-60; absent in runs stored before pins existed)."""
 
     version: int = MANIFEST_VERSION
     run_id: Annotated[str, Field(min_length=1)]
     status: RunStatus
     runs_planned: Annotated[int, Field(ge=0)]
     runs_done: Annotated[int, Field(ge=0)]
+    versions: Versions | None = None
+    fingerprints: Fingerprints | None = None
 
     @model_validator(mode="after")
     def _done_within_planned(self) -> Self:

@@ -11,6 +11,7 @@ import typer
 from covenant.cli.help import VowCommand
 from covenant.cli.options import NoColorOpt, OutputOpt, QuietOpt, VerboseOpt, apply_shared
 from covenant.cli.output import OutputFormat
+from covenant.cli.terminal import is_terminal
 from covenant.cli.tui.status import load_home_status
 from covenant.core.exit_codes import ExitCode, UsageError, VerdictExit
 
@@ -21,7 +22,7 @@ _INSTALL_HINT = "The TUI needs Textual. In a source checkout, run: uv sync --ext
 
 def _has_terminal() -> bool:
     """True when the screen can be drawn and keys read; Textual writes to stderr."""
-    return all(stream.isatty() for stream in (sys.stdin, sys.stdout, sys.stderr))
+    return all(is_terminal(stream) for stream in (sys.stdin, sys.stdout, sys.stderr))
 
 
 def tui_command(
