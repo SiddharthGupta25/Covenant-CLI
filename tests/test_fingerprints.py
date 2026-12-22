@@ -2,18 +2,21 @@
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import pytest
 
 from covenant.core.charter_schema import Charter
 from covenant.core.fingerprint import Fingerprints, fingerprint
+from covenant.core.run_manifest import RunManifest
 from covenant.core.validation import validate_model
 from covenant.core.yaml_loader import load_yaml_file
 from covenant.services.check_files import resolve_schema_files
 from covenant.services.fingerprints import project_fingerprints
-from covenant.services.trial_select import load_cases
+from covenant.services.trial import execute_trial, plan_trial
+from covenant.services.trial_select import CaseSelector, load_cases
+from covenant.services.trial_store import load_manifest, run_dir, save_manifest
 
 _CONFIG = """\
 version: 1
@@ -134,3 +137,54 @@ def test_project_fingerprints_missing_dataset_does_not_fail(tmp_path: Path) -> N
     after = _fingerprints(root)
 
     assert after.cases["first"] != before.cases["first"]
+
+
+_NOW = datetime(2026, 12, 22, 10, 0, tzinfo=UTC)
+
+
+def _run_manifest(root: Path, selector: CaseSelector, edit_before_run: str = "") -> RunManifest:
+    plan = plan_trial(root, selector)
+    if edit_before_run:
+        _write(root, "cases/first.yaml", edit_before_run)
+    summary = execute_trial(plan, _NOW)
+    return load_manifest(run_dir(root, summary.run_id) / "run.yaml")
+
+
+def _runnable_project(root: Path) -> Path:
+    _project(root)
+    _write(root, "app.py", "def run(message):\n    return '{}'\n")
+    _write(root, "vow.yaml", _CONFIG + "versions: {agent: v2}\n")
+    _write(root, "cases/second.yaml", "version: 1\nid: second\ntests: [shaped]\ninput: Hi\n")
+    return root
+
+
+def test_trial_run_records_versions_and_every_case_fingerprint(tmp_path: Path) -> None:
+    root = _runnable_project(tmp_path)
+    expected = _fingerprints(root)
+
+    manifest = _run_manifest(root, CaseSelector(cases=("second",)))
+
+    assert manifest.fingerprints == expected
+    assert manifest.fingerprints is not None
+    assert set(manifest.fingerprints.cases) == {"first", "second"}
+    assert manifest.versions is not None
+    assert (manifest.versions.agent, manifest.versions.model) == ("v2", "unknown")
+
+
+def test_trial_run_fingerprints_what_was_planned_not_later_edits(tmp_path: Path) -> None:
+    root = _runnable_project(tmp_path)
+    expected = _fingerprints(root)
+
+    manifest = _run_manifest(root, CaseSelector(), _CASE.replace("Hello", "Hi"))
+
+    assert manifest.fingerprints == expected
+
+
+def test_load_manifest_without_fingerprints_still_loads(tmp_path: Path) -> None:
+    old = RunManifest(run_id="20261222T100000Z", status="complete", runs_planned=1, runs_done=1)
+    path = save_manifest(tmp_path, old)
+    lines = path.read_text(encoding="utf-8").splitlines()
+    kept = [line for line in lines if not line.startswith(("versions", "fingerprints"))]
+    _write(path.parent, path.name, "\n".join(kept) + "\n")
+
+    assert load_manifest(path) == old
