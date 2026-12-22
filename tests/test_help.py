@@ -102,5 +102,11 @@ def test_command_help_shows_the_optional_path_argument(command: list[str]) -> No
     assert f"vow {' '.join(command)} [path] [options]" in out
 
 
+def test_pin_save_help_shows_name_then_path() -> None:
+    out = runner.invoke(app, ["pin", "save", "--help"]).stdout
+
+    assert "vow pin save <name> [path] [options]" in out
+
+
 def test_help_without_arguments_has_no_arguments_section() -> None:
     assert "Arguments" not in runner.invoke(app, ["--help"]).stdout

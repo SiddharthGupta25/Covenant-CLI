@@ -1,8 +1,8 @@
 """Turn a stored trial run into a pin (VL-51, VL-60, VL-61).
 
-Everything comes from the run folder, never from the project files as they are
-now, so a pin describes what was actually run. Nothing here imports or calls the
-agent.
+What was run comes from the run folder, never from the project files as they are
+now; `vow.yaml` is read only to redact the note. Nothing here imports or calls
+the agent.
 """
 
 from __future__ import annotations
@@ -13,9 +13,14 @@ from pathlib import Path
 
 from covenant.core.exit_codes import UsageError
 from covenant.core.pin import Pin, PinResults
+from covenant.core.project_schema import ProjectConfig
+from covenant.core.redaction import Redactor
+from covenant.core.validation import validate_model
 from covenant.core.verdict import VerdictStatus
 from covenant.core.verdicts_file import VerdictsFile
+from covenant.core.yaml_loader import load_yaml_file
 from covenant.services.explain_runs import StoredRun, find_run
+from covenant.services.lint import SUPPORTED_VERSIONS
 from covenant.services.pin_store import pin_dir, save_pin
 from covenant.services.trial_store import (
     MANIFEST_FILE,
@@ -64,7 +69,7 @@ def pin_run(
     pin = Pin(
         name=name,
         created=now,
-        note=note,
+        note=_redacted(project_dir, note),
         run_id=run.run_id,
         versions=manifest.versions,
         fingerprints=manifest.fingerprints,
@@ -79,6 +84,18 @@ def pin_run(
     )
     save_pin(project_dir, pin, run.directory)
     return pin
+
+
+def _redacted(project_dir: Path, note: str) -> str:
+    """`note` with the `privacy.redact` patterns of `vow.yaml` applied before it is stored."""
+    config_path = project_dir / "vow.yaml"
+    if not note or not config_path.is_file():
+        return note
+    config = validate_model(
+        load_yaml_file(config_path, "vow.yaml"), ProjectConfig, SUPPORTED_VERSIONS
+    )
+    rules = config.privacy.redact
+    return Redactor(rules.fields, rules.patterns).text(note)
 
 
 def _case_runs(run: StoredRun) -> list[VerdictsFile]:

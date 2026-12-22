@@ -14,6 +14,7 @@ from covenant.cli.help import VowGroup
 from covenant.cli.init_cmd import register as register_init
 from covenant.cli.options import NoColorOpt, OutputOpt, QuietOpt, VerboseOpt, apply_shared
 from covenant.cli.output import OutputFormat, Printer, Settings
+from covenant.cli.pin_cmd import register as register_pin
 from covenant.cli.theme import TAGLINE
 from covenant.cli.trial_cmd import register as register_trial
 from covenant.cli.tui_cmd import register as register_tui
@@ -85,6 +86,8 @@ for _name, _help in GROUPS.items():
     _group = _make_group(_name, _help)
     if _name == "draft":
         register_lint(_group)
+    if _name == "pin":
+        register_pin(_group)
     if _name == "trial":
         register_trial(_group)
     app.add_typer(_group, name=_name)
