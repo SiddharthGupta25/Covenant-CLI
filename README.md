@@ -348,7 +348,7 @@ It is not a strict cap:
 - Tokens are known only after a model call returns, so a run can overshoot by one call. An agent that reports once at the end is failed only after the money is spent.
 - An agent that never calls `record_usage` is not limited.
 - A call made from a thread you start yourself is not counted unless you copy the context into it (`asyncio.to_thread` does).
-- The `langgraph_agent` and `openai_agent` wrappers do not report usage yet.
+- The `langgraph_agent` and `openai_agent` wrappers (`covenant.adapters.frameworks`) report usage for you, so do not call `record_usage` for the same model calls. LangGraph usage comes from LangChain chat models only (a node that calls a provider SDK itself must report it). With the OpenAI Agents SDK, the tokens of an agent used as a tool are counted at the outer agent's next model call, and are lost if the run fails before that. Either way, a model provider that returns no usage leaves nothing to count.
 
 **Interrupting a run.** Ctrl-C keeps every run that already finished (trace and verdicts are stored as each one ends), skips the rest and marks the run `incomplete` in `.covenant/runs/<run-id>/run.yaml` and in every output. An interrupted run never exits 0: it exits 1 if something is already broken, else 2. A process that dies without a chance to clean up leaves `run.yaml` saying `incomplete` as well. The report does not wait for a synchronous agent's current call, which is cut off when the command exits, so a real (`live`) tool can be left part way through. An `async` agent is cancelled, so one that blocks the event loop still delays the report.
 
