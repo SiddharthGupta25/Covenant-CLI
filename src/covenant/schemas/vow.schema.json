@@ -244,6 +244,32 @@
       ],
       "title": "ToolDeclaration",
       "type": "object"
+    },
+    "Versions": {
+      "additionalProperties": false,
+      "description": "Labels for what Covenant cannot detect, recorded with each run and pin (VL-60).",
+      "properties": {
+        "agent": {
+          "default": "unknown",
+          "minLength": 1,
+          "title": "Agent",
+          "type": "string"
+        },
+        "model": {
+          "default": "unknown",
+          "minLength": 1,
+          "title": "Model",
+          "type": "string"
+        },
+        "prompt": {
+          "default": "unknown",
+          "minLength": 1,
+          "title": "Prompt",
+          "type": "string"
+        }
+      },
+      "title": "Versions",
+      "type": "object"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -295,6 +321,9 @@
     "version": {
       "title": "Version",
       "type": "integer"
+    },
+    "versions": {
+      "$ref": "#/$defs/Versions"
     }
   },
   "required": [

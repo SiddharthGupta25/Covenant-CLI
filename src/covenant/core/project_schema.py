@@ -117,6 +117,17 @@ class JudgeConfig(CovenantModel):
     max_cost_usd: float | None = Field(default=None, ge=0)
 
 
+VersionLabel = Annotated[str, StringConstraints(min_length=1)]
+
+
+class Versions(CovenantModel):
+    """Labels for what Covenant cannot detect, recorded with each run and pin (VL-60)."""
+
+    agent: VersionLabel = "unknown"
+    model: VersionLabel = "unknown"
+    prompt: VersionLabel = "unknown"
+
+
 class ProjectConfig(CovenantModel):
     """The whole `vow.yaml` file."""
 
@@ -131,3 +142,4 @@ class ProjectConfig(CovenantModel):
     plugins: list[str] = Field(default_factory=list)
     checks: dict[CheckName, CheckTarget] = Field(default_factory=dict)
     """The project's own checks, `local.<name>: module:function` (VL-16)."""
+    versions: Versions = Field(default_factory=Versions)

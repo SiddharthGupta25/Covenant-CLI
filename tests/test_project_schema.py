@@ -191,6 +191,38 @@ def test_project_config_invalid_redaction_pattern_is_located(pattern: str) -> No
     assert pattern not in errors[0].message
 
 
+@pytest.mark.parametrize(
+    ("snippet", "expected"),
+    [
+        ("", ("unknown", "unknown", "unknown")),
+        ("versions: {}", ("unknown", "unknown", "unknown")),
+        ("versions: {model: your-model}", ("unknown", "your-model", "unknown")),
+        ("versions: {agent: v1, model: m-2, prompt: '7'}", ("v1", "m-2", "7")),
+    ],
+)
+def test_project_config_omitted_versions_are_unknown(
+    snippet: str, expected: tuple[str, str, str]
+) -> None:
+    versions = _load(_PYTHON_AGENT + snippet + "\n").versions
+
+    assert (versions.agent, versions.model, versions.prompt) == expected
+
+
+@pytest.mark.parametrize(
+    ("snippet", "field"),
+    [
+        ("versions: {agent: ''}", "versions.agent"),
+        ("versions: {prompt: 7}", "versions.prompt"),
+        ("versions: {tool: v1}", "versions.tool"),
+    ],
+)
+def test_project_config_bad_version_is_located(snippet: str, field: str) -> None:
+    errors = _errors(_PYTHON_AGENT + snippet + "\n")
+
+    assert errors[0].field == field
+    assert errors[0].line is not None
+
+
 def test_project_config_missing_agent_names_the_missing_key() -> None:
     errors = _errors("version: 1\n")
 
