@@ -55,6 +55,45 @@ def test_tool_checks_at_level_1_are_undecided(spec: dict[str, Any]) -> None:
     assert "level 2" in verdict.message
 
 
+@pytest.mark.parametrize(
+    "spec",
+    [
+        {"type": "tool_not_called", "tool": "t"},
+        {"type": "max_calls", "tool": "t", "value": 1},
+        {"type": "called_before", "first": "a", "then": "b"},
+        {"type": "argument_equals", "tool": "t", "argument": "x", "value": 1},
+        {"type": "argument_max", "tool": "t", "argument": "x", "value": 1},
+        {"type": "argument_min", "tool": "t", "argument": "x", "value": 1},
+    ],
+)
+def test_tool_rule_on_a_run_with_no_tool_calls_is_undecided(spec: dict[str, Any]) -> None:
+    verdict = _check(spec, _trace())
+
+    assert verdict.status is UNDECIDED
+    assert verdict.step is None
+    assert "no tool calls" in verdict.message
+
+
+@pytest.mark.parametrize(
+    "spec",
+    [
+        {"type": "tool_not_called", "tool": "t"},
+        {"type": "max_calls", "tool": "t", "value": 1},
+        {"type": "called_before", "first": "a", "then": "b"},
+    ],
+)
+def test_tool_rule_on_a_run_that_called_another_tool_is_still_decided(spec: dict[str, Any]) -> None:
+    verdict = _check(spec, _trace(("other", {})))
+
+    assert verdict.status is KEPT  # not calling this tool is evidence once some tool was called
+
+
+def test_tool_called_on_a_run_with_no_tool_calls_stays_broken() -> None:
+    verdict = _check({"type": "tool_called", "tool": "lookup"}, _trace())
+
+    assert verdict.status is BROKEN
+
+
 # --- tool_called ------------------------------------------------------------------------
 
 
@@ -105,8 +144,10 @@ def test_tool_not_called_broken_at_the_first_call() -> None:
     assert verdict.step == 3
 
 
-def test_tool_not_called_with_no_calls_at_level_2_is_kept() -> None:
-    assert _check({"type": "tool_not_called", "tool": "delete"}, _trace()).status is KEPT
+def test_tool_not_called_when_other_tools_were_called_is_kept() -> None:
+    assert (
+        _check({"type": "tool_not_called", "tool": "delete"}, _trace(("read", {}))).status is KEPT
+    )
 
 
 # --- max_calls --------------------------------------------------------------------------
@@ -119,7 +160,7 @@ def test_tool_not_called_with_no_calls_at_level_2_is_kept() -> None:
         (1, 2, BROKEN, 3),  # the 2nd call is the first over the limit
         (2, 2, KEPT, None),
         (2, 3, BROKEN, 4),
-        (0, 0, KEPT, None),
+        (0, 0, UNDECIDED, None),  # no tool call at all: nothing to judge
         (0, 1, BROKEN, 2),
     ],
 )

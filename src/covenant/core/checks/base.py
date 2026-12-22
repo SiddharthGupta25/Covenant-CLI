@@ -59,12 +59,18 @@ P = TypeVar("P", bound=CheckParams)
 
 @dataclass(frozen=True)
 class Check(Generic[P]):
-    """A named check. `min_level` is the lowest connection level that can decide it."""
+    """A named check. `min_level` is the lowest connection level that can decide it.
+
+    `needs_tool_calls` marks a check that would pass only because there is nothing to
+    inspect when the run made no tool call at all (for example a model that wrote its
+    call as text). The engine makes such a check `undecided` on a run with no tool calls.
+    """
 
     name: str
     params_model: type[P]
     evaluate: Callable[[CheckContext, P], Outcome]
     min_level: int = MIN_LEVEL
+    needs_tool_calls: bool = False
 
     def __post_init__(self) -> None:
         if not self.name:
