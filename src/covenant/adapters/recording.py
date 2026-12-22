@@ -13,6 +13,7 @@ exception, so the adapter can still fail the whole run afterwards.
 from __future__ import annotations
 
 import asyncio
+import sys
 import threading
 import time
 from collections.abc import Awaitable, Callable, Iterator
@@ -20,6 +21,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from types import FrameType
 from typing import Any
 
 from covenant.core.limits import RunBudget
@@ -182,8 +184,35 @@ _declarations: ContextVar[list[ToolInfo] | None] = ContextVar(
 )
 
 
+_declaring_packages: set[str] = set()
+
+
+def _note_declaring_packages() -> None:
+    """Remember the top-level package of every module being imported right now.
+
+    All of them, not only the function's own: a package that builds its tools
+    with another package's factory must run again too.
+    """
+    frame: FrameType | None = sys._getframe()
+    while frame is not None:
+        name = frame.f_globals.get("__name__")
+        if frame.f_code.co_name == "<module>" and isinstance(name, str):
+            _declaring_packages.add(name.partition(".")[0])
+        frame = frame.f_back
+
+
+def declaring_packages() -> frozenset[str]:
+    """Top-level packages whose import declared a `@tool`, over the whole process.
+
+    `@tool` only runs when a module does, so these must be imported afresh for
+    each run, or later runs would see no declarations.
+    """
+    return frozenset(_declaring_packages)
+
+
 def declare_tool(info: ToolInfo) -> None:
     """Called by `@tool` when it decorates a function; noted only while collecting."""
+    _note_declaring_packages()
     collected = _declarations.get()
     if collected is not None:
         collected.append(info)

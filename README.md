@@ -302,6 +302,18 @@ For full control, the target may instead be a `Check` you build from `covenant.c
 
 A promise judged over several runs is `broken` if any run broke it, else `undecided` if any run was undecided, else `kept`. In a run of all cases, a promise no case tests is `undecided`; with `--case`, `--tag` and the like it is shown as `not tested`. A run that could not finish keeps any `broken` verdict, but nothing in it is `kept`.
 
+#### What is reset between cases
+
+Cases run one after another in one process. Each gets a new `session`, new mock state, and afterwards the working directory, environment variables and `sys.path` are put back.
+
+| Imported during a case | Before the next case |
+|---|---|
+| Your project's code, including editable installs and `src/` layouts | imported again, so module-level state starts over |
+| The standard library and packages in `site-packages` or `dist-packages` | stays loaded, so caches, registries and global clients **carry over** |
+| Installed packages that declare `@tool`s | imported again, so their tools are declared for every case |
+
+Installed packages stay loaded because some compiled extensions, such as `numpy`, cannot be loaded twice in one process. If your agent keeps state in an installed package (a global client, an in-memory store, a metrics registry), reset it in your own code. A library may also refuse a second registration of something your project defines at import.
+
 ### Gate, exit codes and the report
 
 If the project has a `gate.yaml`, `vow trial run` judges the verdicts against it (subset runs too). Only the parameters that can be computed from verdicts are measured so far: `never_broken` (broken `must_never` promises), `must_kept_rate`, `should_kept_rate` and `undecided_rate`. Every other parameter in the catalogue is `undecided` ("cannot be measured yet"). A rule with nothing to measure (for example `should_kept_rate` when no `should` promise was tested), or fewer samples than its `min_samples`, is `undecided` too, never a pass. An undecided promise only makes a rule `broken` when even counting it in the promise's favour would miss the limit. A `hold` rule that fails or is undecided changes the exit code; a `warn` rule is only shown. A project without `gate.yaml` is judged on its promises alone. `vow draft lint` warns (on stderr, exit code unchanged) about each rule that can only be `undecided` for this charter: a parameter not measured yet, or one whose promise kind the charter lacks.
