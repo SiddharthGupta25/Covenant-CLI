@@ -86,8 +86,10 @@ def test_trial_diff_exit_code_and_label(
 
     assert _diff(root, "-o", "json") == code
 
-    [case] = json.loads(capsys.readouterr().out)["cases"]
+    data = json.loads(capsys.readouterr().out)
+    [case] = data["cases"]
     assert (case["case"], case["label"]) == ("one", label)
+    assert data["exit_code"] == code
 
 
 @pytest.mark.parametrize(("kind", "code"), [("must", 2), ("should", 0)])
@@ -207,3 +209,25 @@ def test_trial_diff_refusal_exits_3_with_nothing_on_stdout(
 
 def test_trial_diff_missing_directory_exits_3(tmp_path: Path) -> None:
     assert _diff(tmp_path / "absent") == ExitCode.USAGE_ERROR
+
+
+@pytest.mark.parametrize(
+    ("now", "agent", "line"),
+    [
+        ("ok", "return message", "Exit 0: nothing required got worse"),
+        ("no", "return message", "Exit 1: a required promise is newly broken"),
+        ("ok", "raise RuntimeError('down')", "Exit 2: a required promise went from kept to"),
+    ],
+)
+def test_trial_diff_table_ends_with_the_meaning_of_the_exit_code(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], now: str, agent: str, line: str
+) -> None:
+    root = _pinned(tmp_path)
+    _case(root, "one", now)
+    _agent(root, agent)
+    run(["trial", "run", str(root)])
+    capsys.readouterr()
+
+    _diff(root, "--quiet")
+
+    assert line in capsys.readouterr().out

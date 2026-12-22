@@ -34,7 +34,8 @@ _STYLES: dict[str, str] = {
     Label.FIXED: KEPT,
     Label.NOW_KEPT: KEPT,
 }
-_EXIT_MESSAGES = {
+_EXIT_MEANINGS = {
+    ExitCode.OK: "nothing required got worse",
     ExitCode.PROMISE_BROKEN: "a required promise is newly broken",
     ExitCode.UNDECIDED: "a required promise went from kept to undecided",
 }
@@ -70,7 +71,7 @@ def diff_command(
     if left_out:
         printer.warning(f"{left_out} case(s) not compared: the run left them out.")
     if report.exit_code is not ExitCode.OK:
-        raise VerdictExit(report.exit_code, _EXIT_MESSAGES[report.exit_code])
+        raise VerdictExit(report.exit_code, _EXIT_MEANINGS[report.exit_code])
 
 
 def _full_data(report: DiffReport) -> dict[str, Any]:
@@ -78,6 +79,8 @@ def _full_data(report: DiffReport) -> dict[str, Any]:
         "pin": report.pin.name,
         "pin_run": report.pin.run_id,
         "run": report.run_id,
+        "exit_code": int(report.exit_code),
+        "exit_meaning": _EXIT_MEANINGS[report.exit_code],
         "changes": asdict(report.changes),
         "cases": [asdict(case) for case in report.worst_first()],
     }
@@ -101,6 +104,7 @@ def _print_table(printer: Printer, report: DiffReport) -> None:
     counts = Counter(case.label for case in report.cases)
     printer.heading("Totals")
     printer.result({label.value: counts[label] for label in Label if counts[label]})
+    printer.line(f"\nExit {int(report.exit_code)}: {_EXIT_MEANINGS[report.exit_code]}")
 
 
 def _record(case: CaseComparison) -> dict[str, str]:
