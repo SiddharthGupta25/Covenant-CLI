@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import sys
 
 import typer
@@ -98,6 +99,19 @@ register_explain(app)
 register_tui(app)
 
 
+def _command_line() -> list[str]:
+    """The process arguments, with a leading `~` expanded on Windows.
+
+    Passing them to the parser explicitly stops it expanding `*` itself on
+    Windows, which turned `--file "cases/*"` into backslash paths that match no
+    case. Its `~` expansion is kept, as Windows shells do not do it.
+    """
+    args = sys.argv[1:]
+    if sys.platform != "win32":
+        return args
+    return [os.path.expanduser(a) if a == "~" or a.startswith(("~/", "~\\")) else a for a in args]
+
+
 def run(argv: list[str] | None = None) -> int:
     """Run the CLI and translate every error into a documented exit code.
 
@@ -106,9 +120,10 @@ def run(argv: list[str] | None = None) -> int:
     is remapped here to 3, so a bare 2 from a command would be misread.
     """
     # The command's own printer is out of reach here, so honour `--no-color` from the arguments.
-    printer = Printer(Settings(no_color="--no-color" in (sys.argv[1:] if argv is None else argv)))
+    args = _command_line() if argv is None else argv
+    printer = Printer(Settings(no_color="--no-color" in args))
     try:
-        app(args=argv)
+        app(args=args)
     except SystemExit as exc:
         code = exc.code if isinstance(exc.code, int) else int(ExitCode.ENVIRONMENT_FAILURE)
         return int(ExitCode.USAGE_ERROR) if code == _PARSER_USAGE_STATUS else code

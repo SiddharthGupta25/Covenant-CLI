@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from fnmatch import fnmatchcase
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 from covenant.core.case_schema import Case
 from covenant.core.exit_codes import UsageError
@@ -59,7 +59,8 @@ class CaseSelector:
             _any_of(self.cases, lambda v: v == model.id)
             and _any_of(self.tags, lambda v: v in model.tags)
             and _any_of(self.promises, lambda v: v in model.tests)
-            and _any_of(self.files, lambda v: fnmatchcase(case.file, v))
+            # Either separator, and a leading `./`, as shell completion types them.
+            and _any_of(self.files, lambda v: fnmatchcase(case.file, PureWindowsPath(v).as_posix()))
         )
 
     def _kinds(self) -> list[tuple[str, tuple[str, ...]]]:
