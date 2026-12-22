@@ -25,7 +25,7 @@
 </div>
 
 > [!IMPORTANT]
-> **Status: pre-alpha.** `vow init`, `vow doctor`, `vow draft lint`, `vow trial run`, `vow explain` and `vow tui` work, for Python agents. Everything else described in the overview below is marked *planned*. Progress is tracked in [`docs/progress.md`](docs/progress.md).
+> **Status: pre-alpha.** `vow init`, `vow doctor`, `vow draft lint`, `vow trial run`, `vow explain`, `vow pin save` and `vow tui` work, for Python agents. Everything else described in the overview below is marked *planned*. Progress is tracked in [`docs/progress.md`](docs/progress.md).
 
 ---
 
@@ -63,7 +63,7 @@ Each promise gets one of three verdicts:
 
 ## How it works
 
-Work moves through seven stages, one command group each. Today `vow draft lint` and `vow trial run` are built; the other stages are *planned*.
+Work moves through seven stages, one command group each. Today `vow draft lint`, `vow trial run` and `vow pin save` are built; the rest is *planned*.
 
 ```
 Draft → Probe → Pin → Trial → Stamp → Watch → Mend
@@ -439,6 +439,32 @@ $env:COVENANT_EXPLAIN_CONTEXT_STEPS = "5"                          # PowerShell
 
 `--output json|yaml` prints `promise`, `status` (`kept`, `broken`, `undecided` or `not_tested`), `run` (`id`, `incomplete`, `fell_back`; null when not tested) and `case_runs`. Exit 0 whenever there is something to explain, **including a broken or never-tested promise**, so do not use `vow explain` as a CI gate. Exit 3 for an unknown promise, case or run, no stored runs, or an invalid file.
 
+## Pinning a run: `vow pin save`
+
+```
+vow pin save <name> [PATH] [--run RUN_ID] [--note TEXT]
+```
+
+Keeps a finished `vow trial run` as a named reference. It copies the run's traces and verdicts to `.covenant/pins/<name>/`, with a `pin.yaml` that records the results, the connection level and what was judged. The latest run is pinned unless `--run` names another. It never calls your agent. Comparing a later run with a pin (`vow trial diff`) is *planned*.
+
+```bash
+vow trial run my-agent
+vow pin save first-good my-agent --note "checked by hand"
+```
+
+**Pins stay on your machine.** `.covenant/` is in `.gitignore`, so pins are not committed, shared or backed up. Deleting `.covenant/` deletes them.
+
+**A pin is never changed.** Saving under a name that exists is refused; choose another name. Names use lowercase letters, digits and hyphens, and Windows device names such as `con` are not allowed.
+
+**What it records.** Each `vow trial run` stores fingerprints of the charter (including `json_schema` files), every case with its `for_each` rows, and `tools:`, so a pin describes what was run even if you edit files afterwards. Comments, key order and line endings do not change a fingerprint. Your agent's code, tool code and project checks are **not** fingerprinted, and Covenant cannot detect your model or prompt, so label them in `vow.yaml` and update the labels when they change:
+
+```yaml
+# vow.yaml
+versions: {agent: v2, model: your-model, prompt: "7"}   # omitted ones are recorded as unknown
+```
+
+**What can be pinned.** A run with broken promises can be pinned, with a warning: the pin records what happened. Refused (exit 3): an incomplete run (the latest is never skipped for an older one), a run stored before pins existed (run it again), a run with missing or invalid files, and a name that is taken or unusable. `privacy.redact` patterns also apply to `--note`.
+
 ## The home screen: `vow tui`
 
 ```
@@ -473,7 +499,7 @@ Type a command in the input box:
 | S3 | Sample agent, Python adapter, `@tool` mocks *(adapter and mocks done; sample agent not shipped yet)* |
 | S4 | First checks, `vow trial run`, exit codes *(done)* |
 | S5 | `vow explain` *(done)*, README and demo |
-| S6 | `vow pin save`, `vow trial diff` |
+| S6 | `vow pin save` *(done)*, `vow trial diff` |
 
 After these come HTTP and command adapters, the stamp gate and a hash-chained ledger (0.2), model judges and sabotage probes (0.3), drift reports and HTML output (0.4), and a plugin API (1.0). The full spec is in [`docs/requirements.md`](docs/requirements.md) and the intended file formats are in [`docs/examples.md`](docs/examples.md).
 
