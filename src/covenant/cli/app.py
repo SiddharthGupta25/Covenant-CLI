@@ -8,6 +8,7 @@ import sys
 import typer
 
 from covenant import __version__
+from covenant.cli.diff_cmd import register as register_diff
 from covenant.cli.doctor_cmd import register as register_doctor
 from covenant.cli.draft_cmd import register as register_lint
 from covenant.cli.explain_cmd import register as register_explain
@@ -91,6 +92,7 @@ for _name, _help in GROUPS.items():
         register_pin(_group)
     if _name == "trial":
         register_trial(_group)
+        register_diff(_group)
     app.add_typer(_group, name=_name)
 
 register_init(app)

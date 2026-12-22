@@ -110,3 +110,10 @@ def test_pin_save_help_shows_name_then_path() -> None:
 
 def test_help_without_arguments_has_no_arguments_section() -> None:
     assert "Arguments" not in runner.invoke(app, ["--help"]).stdout
+
+
+def test_trial_diff_help_shows_against_and_path() -> None:
+    out = runner.invoke(app, ["trial", "diff", "--help"]).stdout
+
+    assert "vow trial diff [path] [options]" in out
+    assert "--against" in out
