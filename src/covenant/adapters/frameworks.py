@@ -17,6 +17,7 @@ counted as unmetered. Tool calls are recorded only for tools wrapped with
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import importlib
 import types
 from collections.abc import Callable, Coroutine
@@ -24,6 +25,7 @@ from typing import Any
 
 from covenant.adapters.base import AdapterError
 from covenant.adapters.recording import note_unmetered_call
+from covenant.core.mocks import RunFailure
 from covenant.usage import record_usage
 
 
@@ -121,12 +123,36 @@ class _RunUsage:
     """Reports an OpenAI Agents run's cumulative usage as it grows.
 
     The total is used, not each response: agents used as tools add to it without
-    calling the outer run's hooks.
+    calling the outer run's hooks. The hooks still tell which of the outer run's
+    own calls gave no usage.
     """
 
     def __init__(self) -> None:
         self._input = 0
         self._output = 0
+        self._unanswered = 0
+        self.context: Any = None
+        """The run's context once known; its `usage` is the shared running total."""
+
+    def start(self, context: Any) -> None:
+        self.context = context
+        self._unanswered += 1
+
+    def end(self, context: Any, response: Any) -> None:
+        self.context = context
+        self._unanswered -= 1
+        usage = getattr(response, "usage", None)
+        if not (getattr(usage, "input_tokens", 0) or getattr(usage, "output_tokens", 0)):
+            note_unmetered_call()  # the SDK fills in zeros when a provider reports nothing
+        self.report(context.usage)
+
+    def settle(self) -> None:
+        """Count the calls that never answered and report what the total still holds."""
+        for _ in range(self._unanswered):
+            note_unmetered_call()
+        self._unanswered = 0
+        if self.context is not None:
+            self.report(self.context.usage)
 
     def report(self, usage: Any) -> None:
         input_tokens = max(usage.input_tokens - self._input, 0)
@@ -140,12 +166,17 @@ class _RunUsage:
 def _openai_hooks(base: type, usage: _RunUsage) -> Any:
     """A `RunHooks` that reports usage after every model call."""
 
+    async def on_llm_start(self: Any, context: Any, *args: Any) -> None:
+        usage.start(context)
+
     async def on_llm_end(self: Any, context: Any, agent: Any, response: Any) -> None:
-        usage.report(context.usage)
+        usage.end(context, response)
 
     # `RunHooks` is a generic alias in the SDK, which `type()` cannot subclass.
     return types.new_class(
-        "CovenantUsageHooks", (base,), exec_body=lambda body: body.update(on_llm_end=on_llm_end)
+        "CovenantUsageHooks",
+        (base,),
+        exec_body=lambda body: body.update(on_llm_start=on_llm_start, on_llm_end=on_llm_end),
     )()
 
 
@@ -160,10 +191,15 @@ def openai_agent(agent: Any) -> Callable[[str], Coroutine[Any, Any, str]]:
         usage = _RunUsage()
         hooks_base = getattr(sdk, "RunHooks", None)
         extra = {} if hooks_base is None else {"hooks": _openai_hooks(hooks_base, usage)}
-        result = await sdk.Runner.run(agent, message, **extra)
-        context = getattr(result, "context_wrapper", None)
-        if context is not None:
-            usage.report(context.usage)
+        try:
+            result = await sdk.Runner.run(agent, message, **extra)
+        except BaseException:  # includes the cancellation of a timed-out run
+            # The cost limit is already on the recorder; keep the agent's own error.
+            with contextlib.suppress(RunFailure):
+                usage.settle()
+            raise
+        usage.context = getattr(result, "context_wrapper", usage.context)
+        usage.settle()
         return str(result.final_output)
 
     return run
