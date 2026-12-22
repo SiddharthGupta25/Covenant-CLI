@@ -25,7 +25,7 @@
 </div>
 
 > [!IMPORTANT]
-> **Status: pre-alpha.** `vow init`, `vow doctor`, `vow draft lint`, `vow trial run`, `vow explain`, `vow pin save` and `vow tui` work, for Python agents. Everything else described in the overview below is marked *planned*. Progress is tracked in [`docs/progress.md`](docs/progress.md).
+> **Status: pre-alpha.** `vow init`, `vow doctor`, `vow draft lint`, `vow trial run`, `vow explain`, `vow pin save`, `vow trial diff` and `vow tui` work, for Python agents. Everything else described in the overview below is marked *planned*. Progress is tracked in [`docs/progress.md`](docs/progress.md).
 
 ---
 
@@ -63,7 +63,7 @@ Each promise gets one of three verdicts:
 
 ## How it works
 
-Work moves through seven stages, one command group each. Today `vow draft lint`, `vow trial run` and `vow pin save` are built; the rest is *planned*.
+Work moves through seven stages, one command group each. Today `vow draft lint`, `vow trial run`, `vow pin save` and `vow trial diff` are built; the rest is *planned*.
 
 ```
 Draft → Probe → Pin → Trial → Stamp → Watch → Mend
@@ -445,7 +445,7 @@ $env:COVENANT_EXPLAIN_CONTEXT_STEPS = "5"                          # PowerShell
 vow pin save <name> [PATH] [--run RUN_ID] [--note TEXT]
 ```
 
-Keeps a finished `vow trial run` as a named reference. It copies the run's traces and verdicts to `.covenant/pins/<name>/`, with a `pin.yaml` that records the results, the connection level and what was judged. The latest run is pinned unless `--run` names another. It never calls your agent. Comparing a later run with a pin (`vow trial diff`) is *planned*.
+Keeps a finished `vow trial run` as a named reference. It copies the run's traces and verdicts to `.covenant/pins/<name>/`, with a `pin.yaml` that records the results, the connection level and what was judged. The latest run is pinned unless `--run` names another. It never calls your agent. To compare a later run with it, use [`vow trial diff`](#comparing-with-a-pin-vow-trial-diff).
 
 ```bash
 vow trial run my-agent
@@ -464,6 +464,66 @@ versions: {agent: v2, model: your-model, prompt: "7"}   # omitted ones are recor
 ```
 
 **What can be pinned.** A run with broken promises can be pinned, with a warning: the pin records what happened. Refused (exit 3): an incomplete run (the latest is never skipped for an older one), a run stored before pins existed (run it again), a run with missing or invalid files, and a name that is taken or unusable. `privacy.redact` patterns also apply to `--note`.
+
+## Comparing with a pin: `vow trial diff`
+
+```
+vow trial diff [PATH] --against <name> [--run RUN_ID]
+```
+
+Compares a finished run (the latest, unless `--run` names another) with a pin. It reads stored results only and never calls your agent, so run `vow trial run` first:
+
+```bash
+vow trial run my-agent
+vow pin save first-good my-agent
+# change your agent, prompt or model, and update `versions:` in vow.yaml
+vow trial run my-agent
+vow trial diff my-agent --against first-good
+```
+
+```
+pin first-good (run 20261215T101500Z) -> run 20261216T090000Z
+
+Changed since the pin
+agent version: v1 -> v2
+
+Cases
+status   broken   quotes-status: kept -> broken
+delay    fixed    says-sorry: broken -> kept
+
+Totals
+broken   1
+fixed    1
+
+Exit 1: a required promise is newly broken
+```
+
+Each case gets one label. With several rows or promises it takes the first that applies, from the top of this list:
+
+| Label | Pin → run |
+|---|---|
+| `broken` | kept or undecided → broken |
+| `broken (undecided)` | kept → undecided |
+| `still broken` | broken → broken |
+| `unconfirmed` | broken → undecided: not seen breaking, but not shown fixed |
+| `still undecided` | undecided → undecided |
+| `fixed` | broken → kept |
+| `now kept` | undecided → kept |
+| `new` | the pin has no results for the case, or a new row or promise that is not broken |
+| `unchanged` | kept → kept |
+
+A case deleted from the project is `removed`; one your selectors left out of the run is `not compared`, with a warning. `for_each` rows are matched by number, so reordering a dataset compares different rows (the case is listed as edited). There is no `unstable` label yet, because cases are not repeated.
+
+| Exit | Meaning |
+|---|---|
+| 0 | Nothing required got worse |
+| 1 | A required promise is newly broken, including in a new case |
+| 2 | A required promise went from kept to undecided |
+| 3 | No such pin or run, an incomplete run, or missing or invalid files |
+
+Only `must` and `must_never` promises set the code, and gate rules are not compared. **Exit 0 does not mean every promise is kept:** one already broken in the pin stays 0, as does a new case that is only undecided. Keep `vow trial run` as your gate.
+
+The report also lists what changed since the pin: the charter, `tools:`, edited cases and the `versions:` labels. `--output json|yaml` prints `pin`, `pin_run`, `run`, `exit_code`, `exit_meaning`, `changes` and `cases` (each with its promise `changes`).
 
 ## The home screen: `vow tui`
 
@@ -499,7 +559,7 @@ Type a command in the input box:
 | S3 | Sample agent, Python adapter, `@tool` mocks *(adapter and mocks done; sample agent not shipped yet)* |
 | S4 | First checks, `vow trial run`, exit codes *(done)* |
 | S5 | `vow explain` *(done)*, README and demo |
-| S6 | `vow pin save` *(done)*, `vow trial diff` |
+| S6 | `vow pin save` and `vow trial diff` *(done)* |
 
 After these come HTTP and command adapters, the stamp gate and a hash-chained ledger (0.2), model judges and sabotage probes (0.3), drift reports and HTML output (0.4), and a plugin API (1.0). The full spec is in [`docs/requirements.md`](docs/requirements.md) and the intended file formats are in [`docs/examples.md`](docs/examples.md).
 
