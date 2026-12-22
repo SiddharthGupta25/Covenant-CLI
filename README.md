@@ -318,7 +318,37 @@ Exit codes (`should` promises and `warn` rules are reported but never change the
 
 The report on stdout lists the broken verdicts first, then the undecided ones (`must_never`, then `must`, then `should`), then the promise, gate and run tables, then totals: runs (completed, agent errors and infrastructure failures counted apart), verdicts, and cost as token counts and seconds (no money amount). `--output json|yaml` prints the same data, with `broken`, `undecided`, `totals`, `gate` and `incomplete` keys. `--no-color` and `NO_COLOR` give plain text with no escape codes. The report makes no legal or regulatory compliance claim.
 
-**Run limits.** `limits:` in `vow.yaml` stops a runaway agent. Each case run, all its turns together, gets `max_steps` steps (default 20) and `max_seconds` of agent time (default 60). A step is a tool call or an agent reply, as the `max_steps` check counts them. A tool call past the step limit is refused before it runs, and the run is `failed` even if the agent catches the error. `COVENANT_LIMITS_MAX_STEPS` and `COVENANT_LIMITS_MAX_SECONDS` override the file. Only calls to `@tool` functions can be counted and stopped, so an agent looping without them is bounded by `max_seconds` alone. On a timeout an `async` agent is cancelled (one that blocks the event loop is only failed once it returns). A synchronous agent cannot be killed: it is abandoned, its later `@tool` calls are refused, but whatever else it is doing continues until the command exits. `max_cost_usd` is not enforced yet.
+**Run limits.** `limits:` in `vow.yaml` stops a runaway agent. Each case run, all its turns together, gets `max_steps` steps (default 20) and `max_seconds` of agent time (default 60). A step is a tool call or an agent reply, as the `max_steps` check counts them. A tool call past the step limit is refused before it runs, and the run is `failed` even if the agent catches the error. `COVENANT_LIMITS_MAX_STEPS` and `COVENANT_LIMITS_MAX_SECONDS` override the file. Only calls to `@tool` functions can be counted and stopped, so an agent looping without them is bounded by `max_seconds` alone. On a timeout an `async` agent is cancelled (one that blocks the event loop is only failed once it returns). A synchronous agent cannot be killed: it is abandoned, its later `@tool` calls are refused, but whatever else it is doing continues until the command exits. Cost is limited separately, below.
+
+**Cost limit.** Covenant cannot see your model calls, so your agent reports their tokens, and you give the prices (there is no built-in price table):
+
+```python
+from covenant import record_usage
+
+response = client.chat.completions.create(...)  # your model call
+record_usage(
+    input_tokens=response.usage.prompt_tokens,
+    output_tokens=response.usage.completion_tokens,
+)
+```
+
+```yaml
+limits:
+  max_cost_usd: 2.00
+  input_per_1k: 0.003    # USD per 1000 input tokens
+  output_per_1k: 0.015
+```
+
+Call `record_usage` after each model call. The counts appear on the trace and in the report's totals, and the `max_cost` check uses them (its prices are its own parameters in `charter.yaml`). Outside a run the call does nothing.
+
+When the reported tokens of a case run, all its turns together, cost more than `max_cost_usd`, `record_usage` raises and the run is `failed` (exit 4), even if the agent catches the error. A total equal to the limit passes, and the other cases still run. The limit applies only when both prices are set; `COVENANT_LIMITS_MAX_COST_USD`, `COVENANT_LIMITS_INPUT_PER_1K` and `COVENANT_LIMITS_OUTPUT_PER_1K` override the file. If you set `max_cost_usd` but it cannot be applied (no prices, or a run that recorded no tokens), `vow trial run` says so on stderr.
+
+It is not a strict cap:
+
+- Tokens are known only after a model call returns, so a run can overshoot by one call. An agent that reports once at the end is failed only after the money is spent.
+- An agent that never calls `record_usage` is not limited.
+- A call made from a thread you start yourself is not counted unless you copy the context into it (`asyncio.to_thread` does).
+- The `langgraph_agent` and `openai_agent` wrappers do not report usage yet.
 
 **Interrupting a run.** Ctrl-C keeps every run that already finished (trace and verdicts are stored as each one ends), skips the rest and marks the run `incomplete` in `.covenant/runs/<run-id>/run.yaml` and in every output. An interrupted run never exits 0: it exits 1 if something is already broken, else 2. A process that dies without a chance to clean up leaves `run.yaml` saying `incomplete` as well. The report does not wait for a synchronous agent's current call, which is cut off when the command exits, so a real (`live`) tool can be left part way through. An `async` agent is cancelled, so one that blocks the event loop still delays the report.
 
