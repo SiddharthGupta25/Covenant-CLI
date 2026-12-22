@@ -1,8 +1,11 @@
 """Rule checks on the agent's tool calls (VL-64): calls, counts, order and arguments.
 
 These need the tool calls in the trace, so they need connection level 2 or
-higher. At that level the trace lists every call, so "no calls" is evidence,
-not a gap. Messages name tools, arguments and step numbers, never argument
+higher. At that level the trace lists every call, so not calling one tool is
+evidence. A run with no tool call at all is not: every check here except
+`tool_called` (which is `broken` then) is `undecided` on it, decided by the engine
+through `needs_tool_calls`, since a model may have written its call as plain text.
+Messages name tools, arguments and step numbers, never argument
 values, which may be secrets. A failed call still counts as a call.
 
 An argument limit that cannot be measured (argument missing or not a number,
@@ -220,10 +223,10 @@ def _argument_min(ctx: CheckContext, p: ArgumentMinParams) -> Outcome:
 
 TOOL_CHECKS: tuple[Check[Any], ...] = (
     Check("tool_called", MinTimesParams, _tool_called, TRACED),
-    Check("tool_not_called", ToolParams, _tool_not_called, TRACED),
-    Check("max_calls", MaxCallsParams, _max_calls, TRACED),
-    Check("called_before", OrderParams, _called_before, TRACED),
-    Check("argument_equals", ArgumentEqualsParams, _argument_equals, TRACED),
-    Check("argument_max", ArgumentMaxParams, _argument_max, TRACED),
-    Check("argument_min", ArgumentMinParams, _argument_min, TRACED),
+    Check("tool_not_called", ToolParams, _tool_not_called, TRACED, needs_tool_calls=True),
+    Check("max_calls", MaxCallsParams, _max_calls, TRACED, needs_tool_calls=True),
+    Check("called_before", OrderParams, _called_before, TRACED, needs_tool_calls=True),
+    Check("argument_equals", ArgumentEqualsParams, _argument_equals, TRACED, needs_tool_calls=True),
+    Check("argument_max", ArgumentMaxParams, _argument_max, TRACED, needs_tool_calls=True),
+    Check("argument_min", ArgumentMinParams, _argument_min, TRACED, needs_tool_calls=True),
 )

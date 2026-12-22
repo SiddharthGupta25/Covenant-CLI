@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
@@ -86,8 +87,8 @@ def run_command(
     confirm first (--yes skips the question; without a terminal it is required).
     Exit 0: every required promise kept. 1: a required promise broken. 2: one
     undecided (too little evidence, or a promise no case tested in a full run).
-    4: a run could not finish (unmocked tool, exhausted mock sequence, agent
-    cannot be loaded). Only must and must_never promises set the code.
+    4: a run could not finish (unmocked tool, exhausted mock sequence, a limit
+    in vow.yaml passed, agent cannot be loaded). Only must and must_never promises set the code.
     """
     printer = apply_shared(ctx, output, quiet, verbose, no_color)
     if not path.is_dir():
@@ -100,7 +101,7 @@ def run_command(
     )
     printer.info(f"running cases in {path}")
 
-    plan = plan_trial(path, selector)
+    plan = plan_trial(path, selector, os.environ)
     loaded = load_registry()
     for failure in loaded.failures:
         printer.warning(str(failure))

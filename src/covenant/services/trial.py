@@ -11,6 +11,7 @@ the exit code follows the required promises.
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
@@ -24,7 +25,7 @@ from covenant.core.exit_codes import ExitCode, UsageError
 from covenant.core.gate_eval import GateResult, PromiseOutcome, evaluate_gate
 from covenant.core.gate_schema import Gate
 from covenant.core.located_error import ConfigError
-from covenant.core.project_schema import ProjectConfig
+from covenant.core.project_schema import Limits, ProjectConfig
 from covenant.core.redaction import Redactor
 from covenant.core.run_manifest import RunManifest
 from covenant.core.trace import Usage
@@ -41,6 +42,7 @@ from covenant.services.project_checks import (
     add_project_checks,
     param_errors,
 )
+from covenant.services.settings import resolve_settings
 from covenant.services.trial_expand import CaseRun, expand_case
 from covenant.services.trial_run import CaseResult, TrialReport, case_mocks, run_cases
 from covenant.services.trial_select import CaseSelector, load_cases, select_cases
@@ -241,6 +243,8 @@ class TrialPlan:
     """`checks:` from `vow.yaml`; `load_project_checks` imports them."""
     charter_source: LoadedYaml | None = None
     """`charter.yaml` with its positions, to locate a bad check parameter."""
+    limits: Limits = field(default_factory=Limits)
+    """The step and time limits of each case run."""
 
     @property
     def live_cases(self) -> tuple[str, ...]:
@@ -248,18 +252,22 @@ class TrialPlan:
         return tuple(r.run_id for r in self.runs if case_mocks(r) is None)
 
 
-def plan_trial(root: Path, selector: CaseSelector) -> TrialPlan:
+def plan_trial(
+    root: Path, selector: CaseSelector, env: Mapping[str, str] | None = None
+) -> TrialPlan:
     """Load the config and the selected cases without running anything.
 
     Raises `UsageError` (exit 3) for a missing config or charter, no matching
     case, a case that tests a promise the charter lacks, or a non-Python
-    adapter, and `ConfigError` (exit 3) for invalid project files.
+    adapter, and `ConfigError` (exit 3) for invalid project files or settings.
+    `env` holds the `COVENANT_*` overrides of `vow.yaml` settings.
     """
     config_path = root / "vow.yaml"
     if not config_path.is_file():
         raise UsageError(f"No vow.yaml in {root}. Run `vow init` first.")
     loaded = load_yaml_file(config_path, "vow.yaml")
     config = validate_model(loaded, ProjectConfig, SUPPORTED_VERSIONS)
+    limits = resolve_settings(config, env or {}, {}).limits
     agent = config.agent
     if agent.adapter != "python" or not isinstance(agent.target, str):
         raise UsageError(f"The {agent.adapter} adapter is not available for trials yet.")
@@ -290,6 +298,7 @@ def plan_trial(root: Path, selector: CaseSelector) -> TrialPlan:
         check_tools=declaration_check(loaded, config),
         project_checks=config.checks,
         charter_source=charter_source,
+        limits=limits,
     )
 
 
@@ -443,6 +452,7 @@ def execute_trial(
             project_dir,
             on_result=recorder.record,
             check_tools=plan.check_tools,
+            limits=plan.limits,
         )
     )
     incomplete = report.interrupted or report.aborted is not None

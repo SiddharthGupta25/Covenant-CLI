@@ -34,7 +34,8 @@ from covenant.adapters.recording import (
 )
 from covenant.core.case_schema import LIVE, MockSpec
 from covenant.core.levels import derive_level
-from covenant.core.mocks import MockState
+from covenant.core.limits import RunBudget
+from covenant.core.mocks import MockState, RunFailure
 from covenant.core.trace import MessageStep, ToolCallStep, Trace, TraceError, Usage
 
 Clock = Callable[[], float]
@@ -116,6 +117,24 @@ async def _in_daemon_thread(function: Callable[..., Any], *args: Any) -> Any:
     return await asyncio.wrap_future(done)
 
 
+async def _call(function: Callable[..., Any], args: tuple[Any, ...]) -> Any:
+    """Call a sync or async agent, keeping a blocking one off the caller's event loop."""
+    if inspect.iscoroutinefunction(function):
+        return await function(*args)
+    result = await _in_daemon_thread(function, *args)
+    return await result if inspect.isawaitable(result) else result
+
+
+def _charge(recorder: RunRecorder, budget: RunBudget, seconds: float, replied: bool) -> None:
+    """Count the finished turn against the budget; the first limit passed fails the run."""
+    try:
+        budget.spend_seconds(seconds)
+        if replied:
+            budget.take_step()
+    except RunFailure as exc:
+        recorder.failure = recorder.failure or exc
+
+
 def _state_for(mocks: Mapping[str, MockSpec] | None, given: MockState | None) -> MockState | None:
     """No state in live mode; otherwise the caller's state, or a fresh one."""
     if mocks is None:
@@ -186,6 +205,7 @@ class PythonAdapter:
         *,
         mock_state: MockState | None = None,
         session: dict[str, Any] | None = None,
+        budget: RunBudget | None = None,
     ) -> Trace:
         """Call the agent once. Exceptions it raises are recorded, not propagated.
 
@@ -194,8 +214,13 @@ class PythonAdapter:
         mocks then continue where the last turn stopped and the agent sees its
         earlier session data. `mock_state` is ignored in live mode.
 
-        Raises `RunFailure` (an unmocked tool call or an exhausted mock
-        sequence) even if the agent caught it: that failure ends the run. The
+        `budget` holds the case's limits, shared by its turns. A tool call past
+        the step limit is refused before it runs. A turn past the time limit is
+        abandoned: an async agent is cancelled, a sync one is left on its daemon
+        thread, where later tool calls are refused.
+
+        Raises `RunFailure` (a limit passed, an unmocked tool call or an
+        exhausted mock sequence) even if the agent caught it: that failure ends the run. The
         trace up to that point, with the failure as its last error, is on the
         exception's `trace`, so a failed run can still be stored and reported.
         """
@@ -205,6 +230,7 @@ class PythonAdapter:
             sleep=self._sleep,
             async_sleep=self._async_sleep,
             wall_clock=self._wall_clock,
+            budget=budget,
         )
         started_at = self._wall_clock()
         with isolated_process_state(self._project_dir):
@@ -221,16 +247,15 @@ class PythonAdapter:
             started = self._clock()
             error: TraceError | None = None
             reply: str | None = None
+            deadline = asyncio.timeout(None if budget is None else budget.remaining_seconds)
             try:
                 with recording(recorder):
-                    if inspect.iscoroutinefunction(function):
-                        result = await function(*args)
-                    else:  # keep a blocking agent off the caller's event loop
-                        result = await _in_daemon_thread(function, *args)
-                        if inspect.isawaitable(result):
-                            result = await result
+                    async with deadline:
+                        result = await _call(function, args)
             except Exception as exc:
-                if exc is not recorder.failure:  # a RunFailure is recorded below
+                if deadline.expired():
+                    recorder.expire()
+                elif not isinstance(exc, RunFailure):  # a RunFailure is recorded below
                     error = TraceError(kind=type(exc).__name__, message=str(exc))
             else:
                 if isinstance(result, str):
@@ -242,6 +267,8 @@ class PythonAdapter:
                     )
             self._recorded_calls = self._recorded_calls or bool(recorder.calls)
             seconds = max(self._clock() - started, 0.0)
+            if budget is not None:
+                _charge(recorder, budget, seconds, reply is not None)
             finished_at = self._wall_clock()
 
         steps: list[MessageStep | ToolCallStep] = [

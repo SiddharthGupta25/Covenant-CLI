@@ -2,7 +2,8 @@
 
 A verdict is `undecided`, never `kept`, when the check type is unknown, its
 parameters are invalid, the connection level is too low, the trace is empty
-or the check itself fails.
+or the check itself fails. A check that needs tool calls (`needs_tool_calls`) is also
+`undecided` on a run that made none, because nothing was there to inspect.
 """
 
 from __future__ import annotations
@@ -14,7 +15,7 @@ from pydantic import ValidationError
 from covenant.core.charter_schema import Promise
 from covenant.core.checks.base import CheckContext
 from covenant.core.checks.registry import CheckRegistry
-from covenant.core.trace import Trace
+from covenant.core.trace import ToolCallStep, Trace
 from covenant.core.verdict import Verdict, undecided
 
 
@@ -63,6 +64,12 @@ def evaluate_promise(
         return no_decision(f"Invalid parameters for check '{check.name}': {problems}")
     except Exception as error:  # noqa: BLE001 - a check's own validator may raise anything
         return no_decision(f"Check '{check.name}' failed: {type(error).__name__}: {error}")
+
+    if check.needs_tool_calls and not any(isinstance(s, ToolCallStep) for s in trace.steps):
+        return no_decision(
+            "The run made no tool calls, so there is nothing to judge this promise by. "
+            "If the agent meant to call a tool, it may not have reached the tool layer."
+        )
 
     inputs = raw
     try:

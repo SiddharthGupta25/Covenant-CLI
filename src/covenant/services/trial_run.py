@@ -19,7 +19,9 @@ from covenant.adapters.base import AdapterError
 from covenant.adapters.python_adapter import PythonAdapter, ToolCheck
 from covenant.core.case_schema import MockSpec
 from covenant.core.exit_codes import ExitCode
+from covenant.core.limits import RunBudget
 from covenant.core.mocks import MockState, RunFailure
+from covenant.core.project_schema import Limits
 from covenant.core.trace import Trace
 from covenant.services.trial_expand import CaseRun
 
@@ -40,7 +42,11 @@ async def run_case(run: CaseRun, target: str, project_dir: Path) -> Trace:
 
 
 async def run_case_with_level(
-    run: CaseRun, target: str, project_dir: Path, check_tools: ToolCheck | None = None
+    run: CaseRun,
+    target: str,
+    project_dir: Path,
+    check_tools: ToolCheck | None = None,
+    limits: Limits | None = None,
 ) -> tuple[Trace, int]:
     """Send the run's messages in order; return one trace for the whole case and its level.
 
@@ -48,7 +54,8 @@ async def run_case_with_level(
     3 controlled); a `RunFailure` carries it on its `level`.
 
     Raises `AdapterError` (agent cannot be loaded) or `RunFailure` (unmocked
-    tool, exhausted sequence) unchanged; the caller decides how to report them.
+    tool, exhausted sequence, a limit passed) unchanged; the caller decides how
+    to report them.
     Whatever `check_tools` raises also passes through, before the agent is called.
     A `RunFailure` carries the whole conversation so far on its `trace`.
     An agent that raises does not stop the conversation: its error is recorded
@@ -58,10 +65,11 @@ async def run_case_with_level(
     adapter = PythonAdapter(target, project_dir, mocks=mocks, check_tools=check_tools)
     state = None if mocks is None else MockState(mocks)
     session: dict[str, Any] = {}
+    budget = None if limits is None else RunBudget(limits.max_steps, limits.max_seconds)
     traces: list[Trace] = []
     for message in run.messages:
         try:
-            trace = await adapter.run(message, mock_state=state, session=session)
+            trace = await adapter.run(message, mock_state=state, session=session, budget=budget)
         except RunFailure as failure:
             if failure.trace is not None:
                 failure.trace = Trace.join([*traces, failure.trace])
@@ -109,6 +117,7 @@ async def run_cases(
     project_dir: Path,
     on_result: Callable[[CaseResult], None] | None = None,
     check_tools: ToolCheck | None = None,
+    limits: Limits | None = None,
 ) -> TrialReport:
     """Run every case in order, treating infrastructure failures per their scope.
 
@@ -129,7 +138,7 @@ async def run_cases(
 
     for run in runs:
         try:
-            trace, level = await run_case_with_level(run, target, project_dir, check_tools)
+            trace, level = await run_case_with_level(run, target, project_dir, check_tools, limits)
         except RunFailure as exc:
             finish(CaseResult(run, exc.trace or Trace(), str(exc), exc.level))
         except AdapterError as exc:

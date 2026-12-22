@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from covenant.core.limits import RunBudget
 from covenant.core.mocks import MockedToolError, MockOutcome, MockState, RunFailure
 from covenant.core.trace import TraceError
 
@@ -65,8 +66,11 @@ class RunRecorder:
         sleep: Sleeper = time.sleep,
         async_sleep: AsyncSleeper = asyncio.sleep,
         wall_clock: WallClock = utc_now,
+        budget: RunBudget | None = None,
     ) -> None:
         self._mocks = mocks
+        self._budget = budget
+        self._expired = False
         self._wall_clock = wall_clock
         self.clock = clock
         self.sleep = sleep
@@ -79,18 +83,31 @@ class RunRecorder:
 
         None means live mode (no mocks at all) or a tool the case marks `live`;
         either way the caller runs the real function and records it as not
-        mocked. Raises the `RunFailure` (unmocked tool, exhausted sequence)
-        after remembering it on `failure`.
+        mocked. Every call passes here before anything runs, so this is also
+        where the run's limits stop a tool. Raises the `RunFailure` (limit
+        passed, unmocked tool, exhausted sequence) after remembering it on
+        `failure`.
         """
-        if self._mocks is None:
-            return None
         try:
+            if self._budget is not None:
+                if self._expired:  # a call from an agent already abandoned
+                    raise self._budget.time_error()
+                self._budget.take_step()
+            if self._mocks is None:
+                return None
             outcome = self._mocks.next_outcome(tool)
         except RunFailure as exc:
             if self.failure is None:
                 self.failure = exc
             raise
         return None if outcome.live else outcome
+
+    def expire(self) -> None:
+        """The run is out of time: refuse every later tool call and fail the run."""
+        assert self._budget is not None  # only a budgeted run has a deadline
+        self._expired = True
+        if self.failure is None:
+            self.failure = self._budget.time_error()
 
     def record_real(
         self,
