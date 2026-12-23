@@ -302,6 +302,19 @@ For full control, the target may instead be a `Check` you build from `covenant.c
 
 A promise judged over several runs is `broken` if any run broke it, else `undecided` if any run was undecided, else `kept`. In a run of all cases, a promise no case tests is `undecided`; with `--case`, `--tag` and the like it is shown as `not tested`. A run that could not finish keeps any `broken` verdict, but nothing in it is `kept`.
 
+#### What carries over between turns
+
+The turns of a case share one `session` dict and one set of mock sequences. The agent module is imported again for each turn, so anything else it keeps in memory is lost: put what the next turn needs in `session`.
+
+The `langgraph_agent` wrapper (`covenant.adapters.frameworks`) does this for you. The graph receives the earlier turns' messages, tool calls and results included, then the new user message. Two limits:
+
+- Only `messages` carries over. Other state keys start again on every turn.
+- The graph must return the whole conversation in `messages` (as `MessagesState` does), not only what the turn added.
+
+A turn that raises is not added to the history, although the trace still shows its message and tool calls. A longer history means more input tokens on each later turn, which counts towards `limits.max_cost_usd`. If you call the wrapper from your own function, pass `session` on: `await wrapped(message, session)`.
+
+The `openai_agent` wrapper does not carry history between turns yet.
+
 #### What is reset between cases
 
 Cases run one after another in one process. Each gets a new `session`, new mock state, and afterwards the working directory, environment variables and `sys.path` are put back.
