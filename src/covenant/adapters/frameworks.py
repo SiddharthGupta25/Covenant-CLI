@@ -192,10 +192,19 @@ def _openai_hooks(base: type, usage: _RunUsage) -> Any:
     )()
 
 
-def openai_agent(agent: Any) -> Callable[[str], Coroutine[Any, Any, str]]:
-    """Wrap an OpenAI Agents SDK `Agent`; returns the run's `final_output` as text."""
+_ITEMS_KEY = "covenant.input_items"  # its own key: items are not LangChain messages
 
-    async def run(message: str) -> str:
+
+def openai_agent(agent: Any) -> Callable[..., Coroutine[Any, Any, str]]:
+    """Wrap an OpenAI Agents SDK `Agent`; returns the run's `final_output` as text.
+
+    The wrapper is `run(message, session=None)`. The run's `to_input_list()` is
+    kept in `session` and sent before the next turn's message; with no history
+    the message is passed as a plain string. Every turn starts at `agent`, also
+    after a handoff. A turn that raises leaves the earlier history as it was.
+    """
+
+    async def run(message: str, session: dict[str, Any] | None = None) -> str:
         try:
             sdk = importlib.import_module("agents")
         except ImportError as exc:
@@ -203,8 +212,10 @@ def openai_agent(agent: Any) -> Callable[[str], Coroutine[Any, Any, str]]:
         usage = _RunUsage()
         hooks_base = getattr(sdk, "RunHooks", None)
         extra = {} if hooks_base is None else {"hooks": _openai_hooks(hooks_base, usage)}
+        history = [] if session is None else session.get(_ITEMS_KEY, [])
+        prompt = [*history, {"role": "user", "content": message}] if history else message
         try:
-            result = await sdk.Runner.run(agent, message, **extra)
+            result = await sdk.Runner.run(agent, prompt, **extra)
         except BaseException:  # includes the cancellation of a timed-out run
             # The cost limit is already on the recorder; keep the agent's own error.
             with contextlib.suppress(RunFailure):
@@ -212,6 +223,9 @@ def openai_agent(agent: Any) -> Callable[[str], Coroutine[Any, Any, str]]:
             raise
         usage.context = getattr(result, "context_wrapper", usage.context)
         usage.settle()
-        return str(result.final_output)
+        reply = str(result.final_output)
+        if session is not None:  # only once the turn is known to have succeeded
+            session[_ITEMS_KEY] = result.to_input_list()
+        return reply
 
     return run
