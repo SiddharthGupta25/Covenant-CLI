@@ -20,6 +20,7 @@ import asyncio
 import contextlib
 import importlib
 import types
+import uuid
 from collections.abc import Callable, Coroutine
 from typing import Any
 
@@ -96,6 +97,37 @@ def _langchain_config(graph: Any) -> dict[str, Any]:
     return {"config": {"callbacks": [handler]}}
 
 
+def _checkpointer(runnable: Any) -> Any:
+    """The checkpoint saver a runnable runs with, or `None`.
+
+    `with_retry()` hides the graph behind `bound` and `|` behind `steps`. A graph
+    called from inside a plain function cannot be found.
+    """
+    saver = getattr(runnable, "checkpointer", None)
+    if saver is not None and saver is not False:
+        return saver
+    bound = getattr(runnable, "bound", None)
+    steps = getattr(runnable, "steps", None)
+    inner = [bound] if bound is not None else steps if isinstance(steps, list) else []
+    return next((found for part in inner if (found := _checkpointer(part)) is not None), None)
+
+
+async def _is_sync_only(saver: Any, thread: dict[str, str]) -> bool:
+    """Whether the saver refuses async use, as `SqliteSaver` does.
+
+    Found by reading the still empty thread: retrying a failed `ainvoke` with
+    `invoke` could run the graph's tools twice.
+    """
+    read = getattr(saver, "aget_tuple", None)
+    if read is None:
+        return False
+    try:
+        await read({"configurable": dict(thread)})
+    except NotImplementedError:
+        return True
+    return False
+
+
 _HISTORY_KEY = "covenant.messages"
 
 
@@ -109,13 +141,23 @@ def langgraph_agent(graph: Any) -> Callable[..., Coroutine[Any, Any, str]]:
     The returned `messages` are kept in `session` as the conversation so far, so
     the graph must return all of it, not only what the turn added. No other state
     key carries over. A turn that raises leaves the earlier history as it was.
+
+    A graph with a checkpointer gets a new `thread_id` on every call, over any
+    the project fixed, so the saver never adds to or shares a history. A saver
+    without async support is run through `invoke`.
     """
 
     async def run(message: str, session: dict[str, Any] | None = None) -> str:
         history = [] if session is None else session.get(_HISTORY_KEY, [])
         payload = {"messages": [*history, ("user", message)]}
         extra = _langchain_config(graph)
-        if hasattr(graph, "ainvoke"):
+        use_async = hasattr(graph, "ainvoke")
+        saver = _checkpointer(graph)
+        if saver is not None:
+            thread = {"thread_id": f"covenant-{uuid.uuid4().hex}"}
+            extra.setdefault("config", {})["configurable"] = thread
+            use_async = use_async and not await _is_sync_only(saver, thread)
+        if use_async:
             state = await graph.ainvoke(payload, **extra)
         else:
             state = await asyncio.to_thread(graph.invoke, payload, **extra)
