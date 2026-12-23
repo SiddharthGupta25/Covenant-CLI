@@ -309,6 +309,7 @@ The turns of a case share one `session` dict and one set of mock sequences. The 
 The `langgraph_agent` and `openai_agent` wrappers (`covenant.adapters.frameworks`) do this for you. The agent receives the earlier turns' messages, tool calls and results included, then the new user message. Limits:
 
 - With `langgraph_agent`, only `messages` carries over. Other state keys start again on every turn. The graph must return the whole conversation in `messages` (as `MessagesState` does), not only what the turn added.
+- A graph with a checkpointer gets a new `thread_id` on every turn, over any you fixed, so it never shares or remembers history itself. A persistent saver still stores those threads: use a throwaway database.
 - With `openai_agent`, every turn starts at the wrapped agent, also after a handoff. A run `context` object and the SDK's own sessions are not supported.
 
 A turn that raises is not added to the history, although the trace still shows its message and tool calls. A longer history means more input tokens on each later turn, which counts towards `limits.max_cost_usd`. If you call the wrapper from your own function, pass `session` on: `await wrapped(message, session)`.
