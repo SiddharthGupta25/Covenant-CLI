@@ -96,15 +96,24 @@ def _langchain_config(graph: Any) -> dict[str, Any]:
     return {"config": {"callbacks": [handler]}}
 
 
-def langgraph_agent(graph: Any) -> Callable[[str], Coroutine[Any, Any, str]]:
+_HISTORY_KEY = "covenant.messages"
+
+
+def langgraph_agent(graph: Any) -> Callable[..., Coroutine[Any, Any, str]]:
     """Wrap a LangGraph graph or LangChain runnable that takes and returns `messages`.
 
-    Calls `ainvoke` when present (else `invoke` in a thread) with
-    `{"messages": [("user", message)]}` and returns the last message's text.
+    The wrapper is `run(message, session=None)`. It calls `ainvoke` when present
+    (else `invoke` in a thread) with the conversation so far plus
+    `("user", message)`, and returns the last message's text.
+
+    The returned `messages` are kept in `session` as the conversation so far, so
+    the graph must return all of it, not only what the turn added. No other state
+    key carries over. A turn that raises leaves the earlier history as it was.
     """
 
-    async def run(message: str) -> str:
-        payload = {"messages": [("user", message)]}
+    async def run(message: str, session: dict[str, Any] | None = None) -> str:
+        history = [] if session is None else session.get(_HISTORY_KEY, [])
+        payload = {"messages": [*history, ("user", message)]}
         extra = _langchain_config(graph)
         if hasattr(graph, "ainvoke"):
             state = await graph.ainvoke(payload, **extra)
@@ -114,7 +123,10 @@ def langgraph_agent(graph: Any) -> Callable[[str], Coroutine[Any, Any, str]]:
         if not messages:
             raise AdapterError("The graph returned no `messages`; expected a messages state.")
         last = messages[-1]
-        return _text(last.get("content") if isinstance(last, dict) else last.content)
+        reply = _text(last.get("content") if isinstance(last, dict) else last.content)
+        if session is not None:  # only once the turn is known to be readable
+            session[_HISTORY_KEY] = list(messages)
+        return reply
 
     return run
 
