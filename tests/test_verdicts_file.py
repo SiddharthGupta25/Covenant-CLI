@@ -7,10 +7,10 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from covenant.core.located_error import ConfigError
-from covenant.core.verdict import VerdictStatus, broken, kept, undecided
-from covenant.core.verdicts_file import VerdictsFile
-from covenant.services.trial_store import load_verdicts, run_dir, save_verdicts
+from covenance.core.located_error import ConfigError
+from covenance.core.verdict import VerdictStatus, broken, kept, undecided
+from covenance.core.verdicts_file import VerdictsFile
+from covenance.services.trial_store import load_verdicts, run_dir, save_verdicts
 
 
 def _file(level: int = 3) -> VerdictsFile:

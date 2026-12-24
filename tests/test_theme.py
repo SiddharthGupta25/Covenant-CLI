@@ -1,10 +1,10 @@
-"""Unit tests for covenant.cli.theme."""
+"""Unit tests for covenance.cli.theme."""
 
 from __future__ import annotations
 
 import pytest
 
-from covenant.cli.theme import (
+from covenance.cli.theme import (
     ACCENT,
     BRAND,
     MARK,

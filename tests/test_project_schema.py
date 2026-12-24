@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import pytest
 
-from covenant.core.located_error import ConfigError, LocatedError
-from covenant.core.project_schema import ProjectConfig
-from covenant.core.validation import validate_model
-from covenant.core.yaml_loader import load_yaml_text
+from covenance.core.located_error import ConfigError, LocatedError
+from covenance.core.project_schema import ProjectConfig
+from covenance.core.validation import validate_model
+from covenance.core.yaml_loader import load_yaml_text
 
 _PYTHON_AGENT = "version: 1\nagent:\n  adapter: python\n  target: trip_planner.app:run\n"
 

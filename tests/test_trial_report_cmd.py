@@ -9,8 +9,8 @@ from pathlib import Path
 import pytest
 from ruamel.yaml import YAML
 
-from covenant.cli import app as app_module
-from covenant.services.init_writer import init_project
+from covenance.cli import app as app_module
+from covenance.services.init_writer import init_project
 
 _AGENT = "def run(message):\n    return f'please: {message}'\n"
 _CHARTER = """\
@@ -149,7 +149,7 @@ def test_json_output_has_a_stable_shape(project: Path, capsys: pytest.CaptureFix
 def test_yaml_output_matches_json_data(project: Path, capsys: pytest.CaptureFixture[str]) -> None:
     app_module.run(["trial", "run", str(project), "--output", "json"])
     as_json = json.loads(capsys.readouterr().out)
-    for run_dir in (project / ".covenant" / "runs").iterdir():
+    for run_dir in (project / ".covenance" / "runs").iterdir():
         for file in run_dir.iterdir():
             file.unlink()
         run_dir.rmdir()

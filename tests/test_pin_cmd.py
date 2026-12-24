@@ -7,9 +7,9 @@ from pathlib import Path
 
 import pytest
 
-from covenant.cli.app import run
-from covenant.core.exit_codes import ExitCode
-from covenant.services.pin_store import load_pin, pins_dir
+from covenance.cli.app import run
+from covenance.core.exit_codes import ExitCode
+from covenance.services.pin_store import load_pin, pins_dir
 
 _CHARTER = """\
 version: 1

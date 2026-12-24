@@ -12,17 +12,17 @@ import pytest
 from pydantic import BaseModel
 from ruamel.yaml import YAML
 
-from covenant.cli import app as app_module
-from covenant.core.case_schema import Case
-from covenant.core.charter_schema import Charter
-from covenant.core.exit_codes import EnvironmentFailure, ExitCode
-from covenant.core.gate_schema import Gate
-from covenant.core.project_schema import Limits, ProjectConfig, RunConfig
-from covenant.core.validation import validate_model
-from covenant.core.yaml_loader import load_yaml_file
-from covenant.services.init_plan import Action, EntryKind, plan_init
-from covenant.services.init_templates import STATE_DIR, TEMPLATES
-from covenant.services.init_writer import existing_paths, init_project
+from covenance.cli import app as app_module
+from covenance.core.case_schema import Case
+from covenance.core.charter_schema import Charter
+from covenance.core.exit_codes import EnvironmentFailure, ExitCode
+from covenance.core.gate_schema import Gate
+from covenance.core.project_schema import Limits, ProjectConfig, RunConfig
+from covenance.core.validation import validate_model
+from covenance.core.yaml_loader import load_yaml_file
+from covenance.services.init_plan import Action, EntryKind, plan_init
+from covenance.services.init_templates import STATE_DIR, TEMPLATES
+from covenance.services.init_writer import existing_paths, init_project
 
 # --------------------
 # test_init_plan
@@ -283,7 +283,7 @@ def test_init_fresh_directory_json_lists_all_created(
     code, data = _run_json(tmp_path, capsys)
 
     assert code == ExitCode.OK
-    assert set(data["created"]) == EXPECTED_FILES | {".covenant/"}  # type: ignore[call-overload]
+    assert set(data["created"]) == EXPECTED_FILES | {".covenance/"}  # type: ignore[call-overload]
     assert data["skipped"] == []
 
 

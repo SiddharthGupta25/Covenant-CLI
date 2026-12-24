@@ -11,7 +11,7 @@
 
 **Test the vows your agents make.**
 
-**Covenant** is an open-source CLI (command: `vow`) that tests an agent against the promises you wrote down, then says plainly whether each one was kept.
+**Covenance** is an open-source CLI (command: `vow`) that tests an agent against the promises you wrote down, then says plainly whether each one was kept.
 
 <br>
 
@@ -33,7 +33,7 @@
 
 Agents fail in ways unit tests don't catch. They charge a card without asking, repeat a card number in a reply, loop on a tool, or say "done" when nothing was done.
 
-Covenant starts from a **charter**: a short YAML file listing what your agent *must* do, *must never* do and *should* do. It runs the agent through scripted situations, records every message and tool call, and judges each promise against that record.
+Covenance starts from a **charter**: a short YAML file listing what your agent *must* do, *must never* do and *should* do. It runs the agent through scripted situations, records every message and tool call, and judges each promise against that record.
 
 ```yaml
 # charter.yaml
@@ -102,7 +102,7 @@ Every adapter (Python function today; HTTP endpoint and command line *planned*) 
 |---|---|---|
 | 1 · Answers | Returns a reply only. | Output checks, run time, leaks visible in the reply. |
 | 2 · Traced | Also reports its tool calls. | Tool choice, arguments, order, loops, step counts. |
-| 3 · Controlled | Lets Covenant supply its tools. | Mocks, injected tool errors, safe attack testing. |
+| 3 · Controlled | Lets Covenance supply its tools. | Mocks, injected tool errors, safe attack testing. |
 
 A gate parameter above the level you reached is `undecided`, not skipped.
 
@@ -112,7 +112,7 @@ A gate parameter above the level you reached is `undecided`, not skipped.
 - **Safe by default.** Mocked tools stop real side effects, and an unmocked call fails the run. Each case runs in isolation.
 - **Offline and private.** No telemetry. Model judges are off by default. Secrets are only referenced (`env:VAR` or the OS keyring), never stored. Redaction happens before anything is written, and is best effort (see "Redaction" below).
 - **Plain files.** Everything stored is versioned, schema-validated YAML. There is no database, and loading a charter never runs code. JSON and JUnit are output only.
-- **No compliance claims.** Covenant reports what your agent did. It never certifies legal or regulatory compliance.
+- **No compliance claims.** Covenance reports what your agent did. It never certifies legal or regulatory compliance.
 
 ## CLI contract
 
@@ -138,13 +138,13 @@ Give every case a `mocks:` key, or CI (which has no terminal) exits 3 rather tha
 ## Try it: `vow init` and `vow doctor`
 
 ```
-vow init my-agent        # writes vow.yaml, charter.yaml, gate.yaml, cases/example.yaml, .gitignore, .covenant/
+vow init my-agent        # writes vow.yaml, charter.yaml, gate.yaml, cases/example.yaml, .gitignore, .covenance/
 vow init my-agent -o json   # lists created and skipped paths
 ```
 
 The starter `gate.yaml` has only `never_broken`, the one rule the starter charter has data for; add `must_kept_rate` or `should_kept_rate` once the charter has `must` or `should` promises (a rule with nothing to measure is `undecided`).
 
-Running it again is safe: existing files are skipped and never overwritten. If `init` needs a folder where there is a file (such as a file named `cases`), it writes nothing and exits 4. The generated `.gitignore` keeps the `.covenant/` state folder out of Git.
+Running it again is safe: existing files are skipped and never overwritten. If `init` needs a folder where there is a file (such as a file named `cases`), it writes nothing and exits 4. The generated `.gitignore` keeps the `.covenance/` state folder out of Git.
 
 ```
 vow doctor my-agent         # checks Python, files, versions, adapter target, writable state
@@ -163,20 +163,20 @@ Each check is `pass`, `warn` or `fail`, with a fix for anything that isn't a pas
 vow config show [PATH]
 ```
 
-Lists every setting of `vow.yaml` as a run would resolve it, and where each value came from: `default`, `vow.yaml` or `env COVENANT_...`. A value written in `vow.yaml` is reported as `vow.yaml` even when it equals the default, and a blank variable is ignored. A `COVENANT_*` variable that names no setting, such as a misspelled `COVENANT_LIMIT_MAX_STEPS`, is warned about on stderr.
+Lists every setting of `vow.yaml` as a run would resolve it, and where each value came from: `default`, `vow.yaml` or `env COVENANCE_...`. A value written in `vow.yaml` is reported as `vow.yaml` even when it equals the default, and a blank variable is ignored. A `COVENANCE_*` variable that names no setting, such as a misspelled `COVENANCE_LIMIT_MAX_STEPS`, is warned about on stderr.
 
 ```bash
-COVENANT_LIMITS_MAX_SECONDS=30 vow config show my-agent             # bash, zsh
+COVENANCE_LIMITS_MAX_SECONDS=30 vow config show my-agent             # bash, zsh
 ```
 
 ```powershell
-$env:COVENANT_LIMITS_MAX_SECONDS = "30"; vow config show my-agent   # PowerShell
+$env:COVENANCE_LIMITS_MAX_SECONDS = "30"; vow config show my-agent   # PowerShell
 ```
 
 ```
 Setting              Value                      Source                               Note
 limits.max_steps     10                         vow.yaml
-limits.max_seconds   30.0                       env COVENANT_LIMITS_MAX_SECONDS
+limits.max_seconds   30.0                       env COVENANCE_LIMITS_MAX_SECONDS
 limits.max_cost_usd  2.0                        default
 judge.api_key        env:OPENAI_API_KEY (set)   vow.yaml                             not used yet
 ```
@@ -229,7 +229,7 @@ It reads files only: no network calls, and none of your code is imported or run 
 Wrap each tool your Python agent calls, and say whether it changes anything in the outside world:
 
 ```python
-from covenant import tool
+from covenance import tool
 
 @tool(changes_state=True, name="payments.charge")
 def charge(amount: int) -> dict: ...
@@ -293,7 +293,7 @@ Masked text reads `[REDACTED]`. This applies to stored traces and verdicts, the 
 vow trial run [PATH] [--case ID] [--tag TAG] [--promise ID] [--file GLOB]
 ```
 
-Runs every case in `cases/` (or the selected ones) against the Python agent in `vow.yaml`, checks the promises each case lists under `tests:` and stores, per run, the trace (`<case-id>.yaml`) and the verdicts (`<case-id>.verdicts.yaml`) in `.covenant/runs/<run-id>/`. Selectors are repeatable; different kinds must all match, values of one kind are alternatives, and a selection that matches nothing is exit 3. A `for_each` case runs once per dataset row (`<case-id>--<row>`); a multi-turn case runs as one conversation with shared mock state.
+Runs every case in `cases/` (or the selected ones) against the Python agent in `vow.yaml`, checks the promises each case lists under `tests:` and stores, per run, the trace (`<case-id>.yaml`) and the verdicts (`<case-id>.verdicts.yaml`) in `.covenance/runs/<run-id>/`. Selectors are repeatable; different kinds must all match, values of one kind are alternatives, and a selection that matches nothing is exit 3. A `for_each` case runs once per dataset row (`<case-id>--<row>`); a multi-turn case runs as one conversation with shared mock state.
 
 Each promise in `charter.yaml` has a `check: {type: ..., <parameters>}`. A verdict is `kept`, `broken` or `undecided`, and records the check, its inputs and the trace step that decided it. Too little evidence is never a pass: an unknown check type, bad parameters, a check that needs a higher connection level than the run reached (for example a tool check on an agent that records no tool calls, level 1), an empty trace or a missing reply is `undecided`.
 
@@ -301,7 +301,7 @@ Built-in checks: `equals`, `contains`, `matches`, `not_matches`, `json_schema`, 
 
 `json_schema` takes the schema inline (`schema:`) or as a file inside the project (`schema_file: schemas/reply.json`); give exactly one.
 
-Third-party checks load from the `covenant.checks` entry-point group. The entry point's name is the check's name and must be namespaced (`acme.foo`), because built-in names are reserved; its target is a `Check` (or a function returning one). A plugin that fails to load is reported on stderr and its promises come out `undecided`.
+Third-party checks load from the `covenance.checks` entry-point group. The entry point's name is the check's name and must be namespaced (`acme.foo`), because built-in names are reserved; its target is a `Check` (or a function returning one). A plugin that fails to load is reported on stderr and its promises come out `undecided`.
 
 #### Your own checks
 
@@ -314,7 +314,7 @@ checks:
 
 ```python
 # checks.py, in the project folder
-from covenant import broken, check
+from covenance import broken, check
 
 
 @check
@@ -334,7 +334,7 @@ def short_reply(reply: str, limit: int):
 **The result.** Return `True` (kept), `False` (broken) or `None` (undecided), or `kept("why")`, `broken("why")` or `undecided("why")` to write the message yourself. Anything else is `undecided`. Do not copy reply text or tool arguments into messages: stored verdicts are redacted, but redaction can miss things. A `reply` check records the reply's step as the deciding step and is `undecided` when there is no reply. In a `trace` check, pass it yourself:
 
 ```python
-from covenant import ToolCallStep, Trace, broken, check
+from covenance import ToolCallStep, Trace, broken, check
 
 
 @check
@@ -347,7 +347,7 @@ def no_refunds(trace: Trace):
 
 **Connection level.** A `reply` check needs level 1. A `trace` check needs level 2, so that an agent which records no tool calls cannot look as if it never made one. Change it with `@check(min_level=1)`.
 
-For full control, the target may instead be a `Check` you build from `covenant.core.checks.base` (or a function returning one). Checks should depend only on the trace and the parameters. A check that cannot be loaded or raises makes its promises `undecided`, with the reason shown. `vow trial run` imports the checks and rejects invalid parameters (exit 3) before it calls the agent. Plain `vow draft lint` only confirms that each `local.` type is registered; `vow draft lint --load-checks` imports them and validates the parameters. Both of the last two run your module's code.
+For full control, the target may instead be a `Check` you build from `covenance.core.checks.base` (or a function returning one). Checks should depend only on the trace and the parameters. A check that cannot be loaded or raises makes its promises `undecided`, with the reason shown. `vow trial run` imports the checks and rejects invalid parameters (exit 3) before it calls the agent. Plain `vow draft lint` only confirms that each `local.` type is registered; `vow draft lint --load-checks` imports them and validates the parameters. Both of the last two run your module's code.
 
 `vow draft lint` also flags an unknown check type, invalid check parameters and an unusable `schema_file`, with the line of the mistake.
 
@@ -357,7 +357,7 @@ A promise judged over several runs is `broken` if any run broke it, else `undeci
 
 The turns of a case share one `session` dict and one set of mock sequences. The agent module is imported again for each turn, so anything else it keeps in memory is lost: put what the next turn needs in `session`.
 
-The `langgraph_agent` and `openai_agent` wrappers (`covenant.adapters.frameworks`) do this for you. The agent receives the earlier turns' messages, tool calls and results included, then the new user message. Limits:
+The `langgraph_agent` and `openai_agent` wrappers (`covenance.adapters.frameworks`) do this for you. The agent receives the earlier turns' messages, tool calls and results included, then the new user message. Limits:
 
 - With `langgraph_agent`, only `messages` carries over. Other state keys start again on every turn. The graph must return the whole conversation in `messages` (as `MessagesState` does), not only what the turn added.
 - A graph with a checkpointer gets a new `thread_id` on every turn, over any you fixed, so it never shares or remembers history itself. A persistent saver still stores those threads: use a throwaway database.
@@ -393,12 +393,12 @@ Exit codes (`should` promises and `warn` rules are reported but never change the
 
 The report on stdout lists the broken verdicts first, then the undecided ones (`must_never`, then `must`, then `should`), then the promise, gate and run tables, then totals: runs (completed, agent errors and infrastructure failures counted apart), verdicts, and cost as token counts and seconds (no money amount), plus the number of model calls with no usage when there are any (`unmetered_calls` in JSON and YAML, always present). `--output json|yaml` prints the same data, with `broken`, `undecided`, `totals`, `gate` and `incomplete` keys. `--no-color` and `NO_COLOR` give plain text with no escape codes. The report makes no legal or regulatory compliance claim.
 
-**Run limits.** `limits:` in `vow.yaml` stops a runaway agent. Each case run, all its turns together, gets `max_steps` steps (default 20) and `max_seconds` of agent time (default 60). A step is a tool call or an agent reply, as the `max_steps` check counts them. A tool call past the step limit is refused before it runs, and the run is `failed` even if the agent catches the error. `COVENANT_LIMITS_MAX_STEPS` and `COVENANT_LIMITS_MAX_SECONDS` override the file. A limit must be a finite number: `inf` and `nan` are refused (exit 3). Only calls to `@tool` functions can be counted and stopped, so an agent looping without them is bounded by `max_seconds` alone. On a timeout an `async` agent is cancelled (one that blocks the event loop is only failed once it returns). A synchronous agent cannot be killed: it is abandoned, its later `@tool` calls are refused, but whatever else it is doing continues until the command exits. Cost is limited separately, below.
+**Run limits.** `limits:` in `vow.yaml` stops a runaway agent. Each case run, all its turns together, gets `max_steps` steps (default 20) and `max_seconds` of agent time (default 60). A step is a tool call or an agent reply, as the `max_steps` check counts them. A tool call past the step limit is refused before it runs, and the run is `failed` even if the agent catches the error. `COVENANCE_LIMITS_MAX_STEPS` and `COVENANCE_LIMITS_MAX_SECONDS` override the file. A limit must be a finite number: `inf` and `nan` are refused (exit 3). Only calls to `@tool` functions can be counted and stopped, so an agent looping without them is bounded by `max_seconds` alone. On a timeout an `async` agent is cancelled (one that blocks the event loop is only failed once it returns). A synchronous agent cannot be killed: it is abandoned, its later `@tool` calls are refused, but whatever else it is doing continues until the command exits. Cost is limited separately, below.
 
-**Cost limit.** Covenant cannot see your model calls, so your agent reports their tokens, and you give the prices (there is no built-in price table):
+**Cost limit.** Covenance cannot see your model calls, so your agent reports their tokens, and you give the prices (there is no built-in price table):
 
 ```python
-from covenant import record_usage
+from covenance import record_usage
 
 response = client.chat.completions.create(...)  # your model call
 record_usage(
@@ -416,14 +416,14 @@ limits:
 
 Call `record_usage` after each model call. The counts appear on the trace and in the report's totals, and the `max_cost` check uses them (its prices are its own parameters in `charter.yaml`). Outside a run the call does nothing.
 
-When the reported tokens of a case run, all its turns together, cost more than `max_cost_usd`, `record_usage` raises and the run is `failed` (exit 4), even if the agent catches the error. A total equal to the limit passes, and the other cases still run. The limit applies only when both prices are set; `COVENANT_LIMITS_MAX_COST_USD`, `COVENANT_LIMITS_INPUT_PER_1K` and `COVENANT_LIMITS_OUTPUT_PER_1K` override the file. If you set `max_cost_usd` but it cannot be applied in full (no prices, a run that recorded no tokens, or model calls with no usage), `vow trial run` says so on stderr; this warning does not change the exit code.
+When the reported tokens of a case run, all its turns together, cost more than `max_cost_usd`, `record_usage` raises and the run is `failed` (exit 4), even if the agent catches the error. A total equal to the limit passes, and the other cases still run. The limit applies only when both prices are set; `COVENANCE_LIMITS_MAX_COST_USD`, `COVENANCE_LIMITS_INPUT_PER_1K` and `COVENANCE_LIMITS_OUTPUT_PER_1K` override the file. If you set `max_cost_usd` but it cannot be applied in full (no prices, a run that recorded no tokens, or model calls with no usage), `vow trial run` says so on stderr; this warning does not change the exit code.
 
 It is not a strict cap:
 
 - Tokens are known only after a model call returns, so a run can overshoot by one call. An agent that reports once at the end is failed only after the money is spent.
-- The `langgraph_agent` and `openai_agent` wrappers (`covenant.adapters.frameworks`) report usage for you, so do not call `record_usage` for the same model calls. LangGraph usage comes from LangChain chat models only (a node that calls a provider SDK itself must report it).
+- The `langgraph_agent` and `openai_agent` wrappers (`covenance.adapters.frameworks`) report usage for you, so do not call `record_usage` for the same model calls. LangGraph usage comes from LangChain chat models only (a node that calls a provider SDK itself must report it).
 
-**Missing usage.** A partial total is not the full cost. When Covenant sees a model call but not its tokens, it counts the call as *unmetered*: the known cost can still be `broken` or pass the limit, but `max_cost` is never `kept` on it. It detects:
+**Missing usage.** A partial total is not the full cost. When Covenance sees a model call but not its tokens, it counts the call as *unmetered*: the known cost can still be `broken` or pass the limit, but `max_cost` is never `kept` on it. It detects:
 
 - with `langgraph_agent`, a model call that returned no usage (for example a stream without totals) or that failed, since a failed call may still be billed;
 - with `openai_agent`, a model call of the outer agent that returned no usage or never answered;
@@ -436,7 +436,7 @@ It cannot detect these, so keep a spending limit with your model provider too:
 - retries made inside the provider's client;
 - with the OpenAI Agents SDK, a failed call or a reply without usage inside an agent used as a tool (the calls that did report are counted, also when the run fails).
 
-**Interrupting a run.** Ctrl-C keeps every run that already finished (trace and verdicts are stored as each one ends), skips the rest and marks the run `incomplete` in `.covenant/runs/<run-id>/run.yaml` and in every output. An interrupted run never exits 0: it exits 1 if something is already broken, else 2. A process that dies without a chance to clean up leaves `run.yaml` saying `incomplete` as well. The report does not wait for a synchronous agent's current call, which is cut off when the command exits, so a real (`live`) tool can be left part way through. An `async` agent is cancelled, so one that blocks the event loop still delays the report.
+**Interrupting a run.** Ctrl-C keeps every run that already finished (trace and verdicts are stored as each one ends), skips the rest and marks the run `incomplete` in `.covenance/runs/<run-id>/run.yaml` and in every output. An interrupted run never exits 0: it exits 1 if something is already broken, else 2. A process that dies without a chance to clean up leaves `run.yaml` saying `incomplete` as well. The report does not wait for a synchronous agent's current call, which is cut off when the command exits, so a real (`live`) tool can be left part way through. An `async` agent is cancelled, so one that blocks the event loop still delays the report.
 
 Each run itself has a status:
 
@@ -456,7 +456,7 @@ A failed run does not stop the others. If the agent cannot be loaded at all, the
 vow explain <promise-id> [PATH] [--run RUN_ID] [--case ID] [--context-steps N]
 ```
 
-Shows why a promise came out the way it did in a stored run: the promise, the verdict and its message, the check and its parameters, the input, the trace step that decided it with the steps before it, any errors during the run, and the command that reruns the case. It reads `charter.yaml`, `vow.yaml` and `.covenant/runs/` only; your agent and your checks are never imported or run.
+Shows why a promise came out the way it did in a stored run: the promise, the verdict and its message, the check and its parameters, the input, the trace step that decided it with the steps before it, any errors during the run, and the command that reruns the case. It reads `charter.yaml`, `vow.yaml` and `.covenance/runs/` only; your agent and your checks are never imported or run.
 
 ```
 Promise no-secret (must_never)
@@ -492,12 +492,12 @@ explain: {context_steps: 5}
 ```
 
 ```bash
-COVENANT_EXPLAIN_CONTEXT_STEPS=5 vow explain no-secret my-agent   # bash, zsh
+COVENANCE_EXPLAIN_CONTEXT_STEPS=5 vow explain no-secret my-agent   # bash, zsh
 vow explain no-secret my-agent --context-steps 0
 ```
 
 ```powershell
-$env:COVENANT_EXPLAIN_CONTEXT_STEPS = "5"                          # PowerShell
+$env:COVENANCE_EXPLAIN_CONTEXT_STEPS = "5"                          # PowerShell
 ```
 
 `--output json|yaml` prints `promise`, `status` (`kept`, `broken`, `undecided` or `not_tested`), `run` (`id`, `incomplete`, `fell_back`; null when not tested) and `case_runs`. Exit 0 whenever there is something to explain, **including a broken or never-tested promise**, so do not use `vow explain` as a CI gate. Exit 3 for an unknown promise, case or run, no stored runs, or an invalid file.
@@ -508,18 +508,18 @@ $env:COVENANT_EXPLAIN_CONTEXT_STEPS = "5"                          # PowerShell
 vow pin save <name> [PATH] [--run RUN_ID] [--note TEXT]
 ```
 
-Keeps a finished `vow trial run` as a named reference. It copies the run's traces and verdicts to `.covenant/pins/<name>/`, with a `pin.yaml` that records the results, the connection level and what was judged. The latest run is pinned unless `--run` names another. It never calls your agent. To compare a later run with it, use [`vow trial diff`](#comparing-with-a-pin-vow-trial-diff).
+Keeps a finished `vow trial run` as a named reference. It copies the run's traces and verdicts to `.covenance/pins/<name>/`, with a `pin.yaml` that records the results, the connection level and what was judged. The latest run is pinned unless `--run` names another. It never calls your agent. To compare a later run with it, use [`vow trial diff`](#comparing-with-a-pin-vow-trial-diff).
 
 ```bash
 vow trial run my-agent
 vow pin save first-good my-agent --note "checked by hand"
 ```
 
-**Pins stay on your machine.** `.covenant/` is in `.gitignore`, so pins are not committed, shared or backed up. Deleting `.covenant/` deletes them.
+**Pins stay on your machine.** `.covenance/` is in `.gitignore`, so pins are not committed, shared or backed up. Deleting `.covenance/` deletes them.
 
 **A pin is never changed.** Saving under a name that exists is refused; choose another name. Names use lowercase letters, digits and hyphens, and Windows device names such as `con` are not allowed.
 
-**What it records.** Each `vow trial run` stores fingerprints of the charter (including `json_schema` files), every case with its `for_each` rows, and `tools:`, so a pin describes what was run even if you edit files afterwards. Comments, key order and line endings do not change a fingerprint. Your agent's code, tool code and project checks are **not** fingerprinted, and Covenant cannot detect your model or prompt, so label them in `vow.yaml` and update the labels when they change:
+**What it records.** Each `vow trial run` stores fingerprints of the charter (including `json_schema` files), every case with its `for_each` rows, and `tools:`, so a pin describes what was run even if you edit files afterwards. Comments, key order and line endings do not change a fingerprint. Your agent's code, tool code and project checks are **not** fingerprinted, and Covenance cannot detect your model or prompt, so label them in `vow.yaml` and update the labels when they change:
 
 ```yaml
 # vow.yaml

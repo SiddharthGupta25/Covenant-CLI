@@ -9,8 +9,8 @@ from pathlib import Path
 
 import pytest
 
-from covenant.cli import app
-from covenant.cli.terminal import is_terminal
+from covenance.cli import app
+from covenance.cli.terminal import is_terminal
 
 
 def _project(root: Path) -> None:

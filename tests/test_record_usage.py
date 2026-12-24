@@ -1,4 +1,4 @@
-"""`covenant.record_usage` puts an agent's token counts on the trace (VL-25)."""
+"""`covenance.record_usage` puts an agent's token counts on the trace (VL-25)."""
 
 from __future__ import annotations
 
@@ -8,32 +8,32 @@ from pathlib import Path
 
 import pytest
 
-from covenant import record_usage
-from covenant.adapters.python_adapter import PythonAdapter
-from covenant.core.limits import RunBudget
-from covenant.core.mocks import RunFailure
-from covenant.core.trace import Trace
+from covenance import record_usage
+from covenance.adapters.python_adapter import PythonAdapter
+from covenance.core.limits import RunBudget
+from covenance.core.mocks import RunFailure
+from covenance.core.trace import Trace
 
 _AGENT = """\
 import asyncio
 
-import covenant
+import covenance
 
 def run(message, session):
-    covenant.record_usage(input_tokens=100, output_tokens=20)
-    covenant.record_usage(input_tokens=5, output_tokens=1)
+    covenance.record_usage(input_tokens=100, output_tokens=20)
+    covenance.record_usage(input_tokens=5, output_tokens=1)
     return "ok"
 
 async def run_async(message, session):
-    await asyncio.to_thread(covenant.record_usage, input_tokens=7, output_tokens=3)
+    await asyncio.to_thread(covenance.record_usage, input_tokens=7, output_tokens=3)
     return "ok"
 
 def raises(message, session):
-    covenant.record_usage(input_tokens=11, output_tokens=2)
+    covenance.record_usage(input_tokens=11, output_tokens=2)
     raise ValueError("boom")
 
 async def slow(message, session):
-    covenant.record_usage(input_tokens=13, output_tokens=4)
+    covenance.record_usage(input_tokens=13, output_tokens=4)
     await asyncio.sleep(5)
     return "ok"
 

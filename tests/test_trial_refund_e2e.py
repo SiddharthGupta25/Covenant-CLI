@@ -12,16 +12,16 @@ from pathlib import Path
 
 import pytest
 
-from covenant.core.exit_codes import ExitCode
-from covenant.core.verdict import VerdictStatus
-from covenant.services.init_writer import init_project
-from covenant.services.trial import run_trial
-from covenant.services.trial_select import CaseSelector
-from covenant.services.trial_store import load_verdicts
+from covenance.core.exit_codes import ExitCode
+from covenance.core.verdict import VerdictStatus
+from covenance.services.init_writer import init_project
+from covenance.services.trial import run_trial
+from covenance.services.trial_select import CaseSelector
+from covenance.services.trial_store import load_verdicts
 
 _AGENT = """\
 import os
-from covenant import tool
+from covenance import tool
 
 SECRET = "sk-test-FAKE0000000000000000"
 
@@ -92,7 +92,7 @@ mocks:
 """
 
 _NOW = datetime(2026, 12, 20, 9, 0, tzinfo=UTC)
-_RUN_DIR = Path(".covenant") / "runs" / "20261220T090000Z"
+_RUN_DIR = Path(".covenance") / "runs" / "20261220T090000Z"
 _ALL = [
     "lookup-before-refund",
     "refund-within-total",

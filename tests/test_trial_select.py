@@ -6,9 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from covenant.core.exit_codes import UsageError
-from covenant.core.located_error import ConfigError
-from covenant.services.trial_select import CaseSelector, load_cases, select_cases
+from covenance.core.exit_codes import UsageError
+from covenance.core.located_error import ConfigError
+from covenance.services.trial_select import CaseSelector, load_cases, select_cases
 
 
 def _write_case(root: Path, name: str, *, tags: str = "[]", tests: str = "[p1]") -> None:

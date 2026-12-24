@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from covenant.core.located_error import ConfigError, LocatedError
-from covenant.core.yaml_loader import format_field, load_yaml_file, load_yaml_text
+from covenance.core.located_error import ConfigError, LocatedError
+from covenance.core.yaml_loader import format_field, load_yaml_file, load_yaml_text
 
 FILE = "charter.yaml"
 

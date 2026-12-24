@@ -8,8 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from covenant.cli.app import run
-from covenant.core.exit_codes import ExitCode
+from covenance.cli.app import run
+from covenance.core.exit_codes import ExitCode
 
 # On CI, usage errors are styled even with NO_COLOR, which splits words such as `--against`.
 _STYLE_CODES = re.compile("\x1b\\[[0-9;]*m")

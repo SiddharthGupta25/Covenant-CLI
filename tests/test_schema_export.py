@@ -8,9 +8,9 @@ from typing import Any
 
 import pytest
 
-from covenant.core.gate_schema import PARAMETERS
-from covenant.core.secrets import SECRET_REF_PATTERN
-from covenant.services.schema_export import (
+from covenance.core.gate_schema import PARAMETERS
+from covenance.core.secrets import SECRET_REF_PATTERN
+from covenance.services.schema_export import (
     FILE_TYPES,
     SCHEMA_DIR,
     main,
@@ -19,7 +19,7 @@ from covenant.services.schema_export import (
     write_schemas,
 )
 
-_REGENERATE = "uv run python -m covenant.services.schema_export"
+_REGENERATE = "uv run python -m covenance.services.schema_export"
 
 
 def _schema(name: str) -> dict[str, Any]:
@@ -152,7 +152,7 @@ def test_write_schemas_creates_a_missing_directory(tmp_path: Path) -> None:
 def test_main_regenerates_the_packaged_schemas_in_place(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    monkeypatch.setattr("covenant.services.schema_export.SCHEMA_DIR", tmp_path)
+    monkeypatch.setattr("covenance.services.schema_export.SCHEMA_DIR", tmp_path)
 
     main()
 

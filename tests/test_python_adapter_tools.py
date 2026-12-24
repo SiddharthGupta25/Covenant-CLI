@@ -12,14 +12,14 @@ from typing import Any
 
 import pytest
 
-from covenant.adapters.python_adapter import PythonAdapter
-from covenant.adapters.recording import ToolInfo
-from covenant.core.case_schema import MockSpec, ToolMock
-from covenant.core.mocks import MockExhaustedError, RunFailure, UnmockedToolError
-from covenant.core.trace import ToolCallStep, Trace
+from covenance.adapters.python_adapter import PythonAdapter
+from covenance.adapters.recording import ToolInfo
+from covenance.core.case_schema import MockSpec, ToolMock
+from covenance.core.mocks import MockExhaustedError, RunFailure, UnmockedToolError
+from covenance.core.trace import ToolCallStep, Trace
 
 _AGENT = """\
-from covenant import tool
+from covenance import tool
 
 CALLS = []
 
@@ -198,7 +198,7 @@ def test_run_sequence_position_resets_between_runs(tmp_path: Path) -> None:
 
 def test_run_async_agent_with_async_tool_is_mocked_and_traced(tmp_path: Path) -> None:
     source = """\
-    from covenant import tool
+    from covenance import tool
 
     @tool(changes_state=False, name="flights.search")
     async def search(city):
@@ -289,7 +289,7 @@ def test_run_default_wall_clock_is_timezone_aware_utc(tmp_path: Path) -> None:
 
 
 _TWO_TOOL_AGENT = """\
-from covenant import tool
+from covenance import tool
 
 CALLS = []
 
@@ -341,7 +341,7 @@ def test_run_live_tool_does_not_unlock_other_unlisted_tools(tmp_path: Path) -> N
 
 def test_run_live_tool_real_exception_is_a_tool_error_not_a_run_failure(tmp_path: Path) -> None:
     source = """\
-    from covenant import tool
+    from covenance import tool
 
     @tool(changes_state=False, name="flights.search")
     def search(city):
@@ -367,7 +367,7 @@ def test_run_live_tool_real_exception_is_a_tool_error_not_a_run_failure(tmp_path
 
 def test_run_live_async_tool_runs_for_real_and_is_recorded(tmp_path: Path) -> None:
     source = """\
-    from covenant import tool
+    from covenance import tool
 
     @tool(changes_state=False, name="flights.search")
     async def search(city):

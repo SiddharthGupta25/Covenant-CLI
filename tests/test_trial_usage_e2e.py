@@ -11,13 +11,13 @@ from typing import Any
 
 import pytest
 
-from covenant.cli.app import run
-from covenant.core.exit_codes import ExitCode
+from covenance.cli.app import run
+from covenance.core.exit_codes import ExitCode
 
 # 2000 input and 1000 output tokens cost 0.2 + 0.2 = 0.4 USD at the prices used here.
 _AGENT = """\
-from covenant import record_usage
-from covenant.adapters.recording import note_unmetered_call
+from covenance import record_usage
+from covenance.adapters.recording import note_unmetered_call
 
 def partial(message):
     record_usage(input_tokens=2000, output_tokens=1000)
@@ -60,7 +60,7 @@ def _trial(root: Path, capsys: pytest.CaptureFixture[str]) -> tuple[int, dict[st
 @pytest.fixture(autouse=True)
 def _no_overrides(monkeypatch: pytest.MonkeyPatch) -> None:
     for name in ("MAX_COST_USD", "INPUT_PER_1K", "OUTPUT_PER_1K"):
-        monkeypatch.delenv(f"COVENANT_LIMITS_{name}", raising=False)
+        monkeypatch.delenv(f"COVENANCE_LIMITS_{name}", raising=False)
 
 
 @pytest.mark.parametrize(

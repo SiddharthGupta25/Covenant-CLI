@@ -6,9 +6,9 @@ from typing import Any
 
 import pytest
 
-from covenant.core.redaction import MASK, Redactor
-from covenant.core.trace import MessageStep, ToolCallStep, Trace, TraceError, Usage
-from covenant.core.verdict import broken
+from covenance.core.redaction import MASK, Redactor
+from covenance.core.trace import MessageStep, ToolCallStep, Trace, TraceError, Usage
+from covenance.core.verdict import broken
 
 _CARD = "4111111111111111"
 _CARD_PATTERN = r"\d{16}"

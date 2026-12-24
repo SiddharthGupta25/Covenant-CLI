@@ -14,11 +14,11 @@ from typing import Any
 
 import pytest
 
-from covenant.adapters.frameworks import openai_agent
-from covenant.core.trace import MessageStep
-from covenant.services.trial_expand import expand_case
-from covenant.services.trial_run import run_cases
-from covenant.services.trial_select import load_cases
+from covenance.adapters.frameworks import openai_agent
+from covenance.core.trace import MessageStep
+from covenance.services.trial_expand import expand_case
+from covenance.services.trial_run import run_cases
+from covenance.services.trial_select import load_cases
 
 
 def _user(text: str) -> dict[str, str]:
@@ -69,7 +69,7 @@ def test_openai_agent_second_turn_receives_the_first_turn(seen: list[Any]) -> No
 
     assert reply == "reply:two"
     assert seen == ["one", [*_turn_one(), _user("two")]]
-    assert all(key.startswith("covenant.") for key in session)
+    assert all(key.startswith("covenance.") for key in session)
 
 
 def test_openai_agent_failed_turn_keeps_earlier_history(seen: list[Any]) -> None:
@@ -97,7 +97,7 @@ def test_openai_agent_without_session_passes_the_string_each_call(seen: list[Any
 
 
 _MODULE = """
-from covenant.adapters.frameworks import openai_agent
+from covenance.adapters.frameworks import openai_agent
 
 run = openai_agent("AGENT")
 """

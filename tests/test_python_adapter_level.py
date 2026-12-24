@@ -8,11 +8,11 @@ from pathlib import Path
 
 import pytest
 
-from covenant.adapters.python_adapter import PythonAdapter
-from covenant.core.case_schema import MockSpec, ToolMock
+from covenance.adapters.python_adapter import PythonAdapter
+from covenance.core.case_schema import MockSpec, ToolMock
 
 _TOOL_AGENT = """\
-from covenant import tool
+from covenance import tool
 
 @tool(changes_state=False, name="lookup")
 def lookup(x):

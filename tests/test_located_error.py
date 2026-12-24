@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from covenant.core.exit_codes import ExitCode, UsageError
-from covenant.core.located_error import ConfigError, LocatedError
+from covenance.core.exit_codes import ExitCode, UsageError
+from covenance.core.located_error import ConfigError, LocatedError
 
 
 @pytest.mark.parametrize(

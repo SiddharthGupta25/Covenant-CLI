@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from covenant.adapters.python_adapter import PythonAdapter
+from covenance.adapters.python_adapter import PythonAdapter
 
 _BLOCKING = """\
 import time

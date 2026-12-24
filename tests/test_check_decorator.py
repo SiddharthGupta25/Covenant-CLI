@@ -8,14 +8,14 @@ from typing import Any
 
 import pytest
 
-from covenant import ToolCallStep, Trace, broken, check, kept, undecided
-from covenant.core.charter_schema import Promise
-from covenant.core.checks.base import Check
-from covenant.core.checks.builtin import builtin_registry
-from covenant.core.checks.engine import evaluate_promise
-from covenant.core.trace import MessageStep
-from covenant.core.verdict import Verdict, VerdictStatus
-from covenant.services.project_checks import add_project_checks
+from covenance import ToolCallStep, Trace, broken, check, kept, undecided
+from covenance.core.charter_schema import Promise
+from covenance.core.checks.base import Check
+from covenance.core.checks.builtin import builtin_registry
+from covenance.core.checks.engine import evaluate_promise
+from covenance.core.trace import MessageStep
+from covenance.core.verdict import Verdict, VerdictStatus
+from covenance.services.project_checks import add_project_checks
 
 _REPLY = Trace(steps=[MessageStep(step=1, role="assistant", content="hello")])
 
@@ -159,7 +159,7 @@ def test_check_unusable_function_is_rejected(function: Callable[..., object], re
 def test_add_project_checks_loads_a_decorated_function(tmp_path: Path) -> None:
     (tmp_path / "decorated.py").write_text(
         "from __future__ import annotations\n"
-        "from covenant import check\n"
+        "from covenance import check\n"
         "@check\n"
         "def short(reply: str, limit: int):\n"
         "    return len(reply) <= limit\n",

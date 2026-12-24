@@ -6,14 +6,14 @@ from pathlib import Path
 
 import pytest
 
-from covenant.core.exit_codes import UsageError
-from covenant.core.located_error import ConfigError
-from covenant.core.run_manifest import RunManifest
-from covenant.core.trace import MessageStep, Trace, TraceStep
-from covenant.core.verdict import Verdict, VerdictStatus, broken, kept, undecided
-from covenant.core.verdicts_file import VerdictsFile
-from covenant.services.explain import explain_promise
-from covenant.services.trial_store import run_dir, save_manifest, save_trace, save_verdicts
+from covenance.core.exit_codes import UsageError
+from covenance.core.located_error import ConfigError
+from covenance.core.run_manifest import RunManifest
+from covenance.core.trace import MessageStep, Trace, TraceStep
+from covenance.core.verdict import Verdict, VerdictStatus, broken, kept, undecided
+from covenance.core.verdicts_file import VerdictsFile
+from covenance.services.explain import explain_promise
+from covenance.services.trial_store import run_dir, save_manifest, save_trace, save_verdicts
 
 OLD = "20261221T101500Z"
 NEW = "20261221T101500Z-2"
@@ -273,8 +273,8 @@ def _store_long_trace(project: Path) -> None:
     [
         ("", {}, None, 4),
         ("explain: {context_steps: 1}\n", {}, None, 2),
-        ("explain: {context_steps: 1}\n", {"COVENANT_EXPLAIN_CONTEXT_STEPS": "5"}, None, 6),
-        ("explain: {context_steps: 1}\n", {"COVENANT_EXPLAIN_CONTEXT_STEPS": "5"}, 0, 1),
+        ("explain: {context_steps: 1}\n", {"COVENANCE_EXPLAIN_CONTEXT_STEPS": "5"}, None, 6),
+        ("explain: {context_steps: 1}\n", {"COVENANCE_EXPLAIN_CONTEXT_STEPS": "5"}, 0, 1),
     ],
 )
 def test_explain_promise_context_steps_resolve_in_settings_order(
@@ -292,7 +292,7 @@ def test_explain_promise_context_steps_resolve_in_settings_order(
     ("yaml", "env", "option"),
     [
         ("explain: {context_steps: -1}\n", {}, None),
-        ("", {"COVENANT_EXPLAIN_CONTEXT_STEPS": "many"}, None),
+        ("", {"COVENANCE_EXPLAIN_CONTEXT_STEPS": "many"}, None),
         ("", {}, -1),
     ],
 )

@@ -38,11 +38,11 @@ Before writing code, briefly state key assumptions or trade-offs if requirements
 
 ## Layout and environment
 
-The project is in **early implementation**. It is a git repository (remote: `SiddharthGupta25/Covenant-CLI`, branches named `<issue>-<slice>-<topic>`, one PR per issue). Status and next task: read `docs/progress.md` first (and `docs/hand-off.md` if present).
+The project is in **early implementation**. It is a git repository (remote: `SiddharthGupta25/Covenance-CLI`, branches named `<issue>-<slice>-<topic>`, one PR per issue). Status and next task: read `docs/progress.md` first (and `docs/hand-off.md` if present).
 
 Layout:
 
-- `src/covenant/`: the package, laid out as `cli/` (Typer commands, output), `services/` (init, doctor, lint, connect, settings, schema export), `adapters/` (adapter protocol, Python adapter, LangGraph and OpenAI wrappers) and `core/` (exit codes, YAML loader, validation, located errors, trace, tool declarations, tool mocks, the four file schemas). A test keeps `core/` free of imports from services, CLI and adapters. Schemas are exported to `src/covenant/schemas/*.json`, and a drift test checks them.
+- `src/covenance/`: the package, laid out as `cli/` (Typer commands, output), `services/` (init, doctor, lint, connect, settings, schema export), `adapters/` (adapter protocol, Python adapter, LangGraph and OpenAI wrappers) and `core/` (exit codes, YAML loader, validation, located errors, trace, tool declarations, tool mocks, the four file schemas). A test keeps `core/` free of imports from services, CLI and adapters. Schemas are exported to `src/covenance/schemas/*.json`, and a drift test checks them.
 - `tests/`: pytest, with one file per area (`test_doctor.py`, `test_init.py`, `test_lint.py`, `test_trace.py`, `test_python_adapter.py`, schema and loader tests).
 - `pyproject.toml`, `uv.lock`, `README.md` and `.github/workflows/ci.yml`.
 - Run checks with `uv run pytest`, `uv run ruff check src tests`, `uv run ruff format --check src tests` and `uv run mypy --strict src tests`. The suite must pass on Linux and Windows (CI runs both); a few tests skip on Windows, see `docs/progress.md`.
@@ -87,7 +87,7 @@ Planned commands:
 - Exit codes: 0 all required promises kept, 1 a required promise broken, 2 undecided, 3 bad usage, config or charter, 4 agent, tool or environment failure, 5 ledger or bundle verification failure.
 - Settings resolve in this order: defaults, `vow.yaml`, environment, command options.
 - In mocked mode a call to an unmocked tool fails the run. Each case runs in an isolated context.
-- VowLatch has been renamed to covenant, although the docs still refer to VowLatch but you should use covenant in code everywhere the command vow remains the same for now 
+- VowLatch has been renamed to covenance, although the docs still refer to VowLatch but you should use covenance in code everywhere the command vow remains the same for now 
 
 ## Build order
 

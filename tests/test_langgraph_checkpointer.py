@@ -13,11 +13,11 @@ from typing import Any
 
 import pytest
 
-from covenant.adapters.frameworks import langgraph_agent
-from covenant.core.trace import MessageStep
-from covenant.services.trial_expand import expand_case
-from covenant.services.trial_run import run_cases
-from covenant.services.trial_select import load_cases
+from covenance.adapters.frameworks import langgraph_agent
+from covenance.core.trace import MessageStep
+from covenance.services.trial_expand import expand_case
+from covenance.services.trial_run import run_cases
+from covenance.services.trial_select import load_cases
 
 
 def _state(payload: Any) -> Any:
@@ -80,7 +80,7 @@ def test_langgraph_agent_checkpointer_graph_gets_a_new_thread_each_turn() -> Non
     assert [method for method, _ in graph.calls] == ["ainvoke"] * 3
     threads = [thread for _, thread in graph.calls]
     assert len(set(threads)) == 3
-    assert all(thread.startswith("covenant-") for thread in threads)
+    assert all(thread.startswith("covenance-") for thread in threads)
 
 
 @pytest.mark.parametrize(
@@ -176,7 +176,7 @@ from pathlib import Path
 from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.graph import END, START, MessagesState, StateGraph
 
-from covenant.adapters.frameworks import langgraph_agent
+from covenance.adapters.frameworks import langgraph_agent
 
 def model(state):
     seen = ",".join(m.content for m in state["messages"])

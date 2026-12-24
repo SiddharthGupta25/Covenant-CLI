@@ -9,13 +9,13 @@ from pathlib import Path
 import pytest
 from ruamel.yaml import YAML
 
-from covenant.cli.app import run
-from covenant.core.exit_codes import ExitCode
-from covenant.core.run_manifest import RunManifest, RunStatus
-from covenant.core.trace import MessageStep, ToolCallStep, Trace, TraceError, TraceStep
-from covenant.core.verdict import Verdict, broken, undecided
-from covenant.core.verdicts_file import VerdictsFile
-from covenant.services.trial_store import save_manifest, save_trace, save_verdicts
+from covenance.cli.app import run
+from covenance.core.exit_codes import ExitCode
+from covenance.core.run_manifest import RunManifest, RunStatus
+from covenance.core.trace import MessageStep, ToolCallStep, Trace, TraceError, TraceStep
+from covenance.core.verdict import Verdict, broken, undecided
+from covenance.core.verdicts_file import VerdictsFile
+from covenance.services.trial_store import save_manifest, save_trace, save_verdicts
 
 RUN_ID = "20261221T101500Z"
 
@@ -44,7 +44,7 @@ promises:
 def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """A project whose agent and check modules leave a marker file if they are ever imported."""
     monkeypatch.delenv("NO_COLOR", raising=False)
-    monkeypatch.delenv("COVENANT_EXPLAIN_CONTEXT_STEPS", raising=False)
+    monkeypatch.delenv("COVENANCE_EXPLAIN_CONTEXT_STEPS", raising=False)
     (tmp_path / "vow.yaml").write_text(VOW, encoding="utf-8")
     (tmp_path / "charter.yaml").write_text(CHARTER, encoding="utf-8")
     for name in ("boom_agent", "boom_checks"):
@@ -196,7 +196,7 @@ def test_explain_context_steps_from_option_and_environment(
 ) -> None:
     _store(project, _over_limit())
     if environment is not None:
-        monkeypatch.setenv("COVENANT_EXPLAIN_CONTEXT_STEPS", environment)
+        monkeypatch.setenv("COVENANCE_EXPLAIN_CONTEXT_STEPS", environment)
     extra = [] if option is None else ["--context-steps", option]
 
     _explain(project, "--output", "json", *extra)

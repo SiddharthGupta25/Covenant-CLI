@@ -1,4 +1,4 @@
-"""Check plugins from the `covenant.checks` entry-point group."""
+"""Check plugins from the `covenance.checks` entry-point group."""
 
 from __future__ import annotations
 
@@ -7,12 +7,12 @@ from typing import Any
 
 import pytest
 
-from covenant.core.charter_schema import Promise
-from covenant.core.checks.base import Check, CheckParams, Outcome
-from covenant.core.checks.engine import evaluate_promise
-from covenant.core.trace import MessageStep, Trace
-from covenant.core.verdict import VerdictStatus
-from covenant.services.check_plugins import load_registry
+from covenance.core.charter_schema import Promise
+from covenance.core.checks.base import Check, CheckParams, Outcome
+from covenance.core.checks.engine import evaluate_promise
+from covenance.core.trace import MessageStep, Trace
+from covenance.core.verdict import VerdictStatus
+from covenance.services.check_plugins import load_registry
 
 
 class _Params(CheckParams):
@@ -107,8 +107,8 @@ def test_evaluate_promise_working_plugin_decides() -> None:
 
 
 def test_lint_project_failed_plugin_type_is_flagged_with_reason(tmp_path: Path) -> None:
-    from covenant.services.init_writer import init_project
-    from covenant.services.lint import lint_project
+    from covenance.services.init_writer import init_project
+    from covenance.services.lint import lint_project
 
     init_project(tmp_path)
     (tmp_path / "charter.yaml").write_text(

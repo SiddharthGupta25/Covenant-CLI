@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from covenant.services.explain_rerun import rerun_command
+from covenance.services.explain_rerun import rerun_command
 
 
 @pytest.mark.parametrize(

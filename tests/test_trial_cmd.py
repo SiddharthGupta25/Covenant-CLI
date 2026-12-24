@@ -8,16 +8,16 @@ from pathlib import Path
 
 import pytest
 
-from covenant.cli import app as app_module
-from covenant.cli import trial_cmd
-from covenant.core.exit_codes import ExitCode, UsageError
-from covenant.services.init_writer import init_project
-from covenant.services.trial import AGENT_ERROR, COMPLETED, FAILED, run_trial
-from covenant.services.trial_select import CaseSelector
-from covenant.services.trial_store import load_trace
+from covenance.cli import app as app_module
+from covenance.cli import trial_cmd
+from covenance.core.exit_codes import ExitCode, UsageError
+from covenance.services.init_writer import init_project
+from covenance.services.trial import AGENT_ERROR, COMPLETED, FAILED, run_trial
+from covenance.services.trial_select import CaseSelector
+from covenance.services.trial_store import load_trace
 
 _AGENT = """\
-from covenant import tool
+from covenance import tool
 
 @tool(changes_state=False, name="flights.search")
 def search(city):
@@ -63,9 +63,9 @@ def test_run_trial_stores_a_trace_per_run_and_exits_zero(project: Path) -> None:
 
     assert summary.exit_code is ExitCode.OK
     assert [(c.run_id, c.status) for c in summary.cases] == [("fine", COMPLETED)]
-    stored = project / ".covenant" / "runs" / _RUN / "fine.yaml"
+    stored = project / ".covenance" / "runs" / _RUN / "fine.yaml"
     assert load_trace(stored).steps[-1].content == "found: ok"  # type: ignore[union-attr]
-    assert summary.cases[0].trace_file == f".covenant/runs/{_RUN}/fine.yaml"
+    assert summary.cases[0].trace_file == f".covenance/runs/{_RUN}/fine.yaml"
 
 
 def test_run_trial_failed_case_is_stored_and_reported_and_others_run(project: Path) -> None:
@@ -77,7 +77,7 @@ def test_run_trial_failed_case_is_stored_and_reported_and_others_run(project: Pa
     statuses = {c.run_id: c.status for c in summary.cases}
     assert statuses == {"a-bare": FAILED, "b-fine": COMPLETED}
     assert summary.exit_code is ExitCode.ENVIRONMENT_FAILURE
-    failed = load_trace(project / ".covenant" / "runs" / _RUN / "a-bare.yaml")
+    failed = load_trace(project / ".covenance" / "runs" / _RUN / "a-bare.yaml")
     assert failed.errors[-1].kind == "UnmockedToolError"
 
 
@@ -112,7 +112,7 @@ def test_run_trial_unloadable_agent_aborts_and_stores_nothing(project: Path) -> 
     assert summary.aborted is not None and "agent" in summary.aborted
     assert summary.cases == ()
     assert summary.exit_code is ExitCode.ENVIRONMENT_FAILURE
-    assert not (project / ".covenant" / "runs" / _RUN).exists()
+    assert not (project / ".covenance" / "runs" / _RUN).exists()
 
 
 def test_run_trial_selector_without_match_raises_usage_error(project: Path) -> None:
@@ -152,7 +152,7 @@ def test_trial_run_json_output_is_clean_on_stdout(
 
 
 def _runs_dir(root: Path) -> Path:
-    return root / ".covenant" / "runs"
+    return root / ".covenance" / "runs"
 
 
 def test_trial_run_live_case_with_yes_runs_and_warns_on_stderr(
@@ -253,8 +253,8 @@ def test_run_trial_twice_in_the_same_second_keeps_both_runs(project: Path) -> No
     second = run_trial(project, CaseSelector(), _NOW)
 
     assert (first.run_id, second.run_id) == (_RUN, f"{_RUN}-2")
-    assert (project / ".covenant" / "runs" / _RUN / "fine.yaml").is_file()
-    assert (project / ".covenant" / "runs" / f"{_RUN}-2" / "fine.yaml").is_file()
+    assert (project / ".covenance" / "runs" / _RUN / "fine.yaml").is_file()
+    assert (project / ".covenance" / "runs" / f"{_RUN}-2" / "fine.yaml").is_file()
 
 
 def test_trial_run_broken_required_promise_exits_one_with_json_on_stdout(

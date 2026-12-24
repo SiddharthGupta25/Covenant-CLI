@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import pytest
 
-from covenant.core.charter_schema import PromiseKind
-from covenant.core.exit_codes import ExitCode
-from covenant.core.gate_eval import Action, GateResult, RuleResult
-from covenant.core.verdict import VerdictStatus
-from covenant.services.trial_verdicts import PromiseStatus, trial_exit_code
+from covenance.core.charter_schema import PromiseKind
+from covenance.core.exit_codes import ExitCode
+from covenance.core.gate_eval import Action, GateResult, RuleResult
+from covenance.core.verdict import VerdictStatus
+from covenance.services.trial_verdicts import PromiseStatus, trial_exit_code
 
 K, B, U = VerdictStatus.KEPT, VerdictStatus.BROKEN, VerdictStatus.UNDECIDED
 MUST: PromiseKind = "must"

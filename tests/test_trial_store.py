@@ -7,10 +7,10 @@ from pathlib import Path
 
 import pytest
 
-from covenant.core.located_error import ConfigError
-from covenant.core.run_manifest import RunManifest
-from covenant.core.trace import MessageStep, ToolCallStep, Trace, TraceError, Usage
-from covenant.services.trial_store import (
+from covenance.core.located_error import ConfigError
+from covenance.core.run_manifest import RunManifest
+from covenance.core.trace import MessageStep, ToolCallStep, Trace, TraceError, Usage
+from covenance.services.trial_store import (
     allocate_run_id,
     load_manifest,
     load_trace,

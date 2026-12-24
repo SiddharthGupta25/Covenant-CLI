@@ -1,0 +1,335 @@
+{
+  "$defs": {
+    "AgentConfig": {
+      "additionalProperties": false,
+      "description": "How Covenance reaches the agent; `target` depends on the adapter.",
+      "properties": {
+        "adapter": {
+          "enum": [
+            "python",
+            "http",
+            "command"
+          ],
+          "title": "Adapter",
+          "type": "string"
+        },
+        "headers": {
+          "additionalProperties": {
+            "pattern": "^(?:env:[A-Z_][A-Z0-9_]*|keyring:[A-Za-z0-9._-]+/[A-Za-z0-9._-]+)$",
+            "type": "string"
+          },
+          "title": "Headers",
+          "type": "object"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          ],
+          "title": "Target"
+        }
+      },
+      "required": [
+        "adapter",
+        "target"
+      ],
+      "title": "AgentConfig",
+      "type": "object"
+    },
+    "ExplainConfig": {
+      "additionalProperties": false,
+      "description": "What `vow explain` shows.",
+      "properties": {
+        "context_steps": {
+          "default": 3,
+          "minimum": 0,
+          "title": "Context Steps",
+          "type": "integer"
+        }
+      },
+      "title": "ExplainConfig",
+      "type": "object"
+    },
+    "JudgeConfig": {
+      "additionalProperties": false,
+      "description": "Optional model judge; off by default.",
+      "properties": {
+        "api_key": {
+          "anyOf": [
+            {
+              "pattern": "^(?:env:[A-Z_][A-Z0-9_]*|keyring:[A-Za-z0-9._-]+/[A-Za-z0-9._-]+)$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Api Key"
+        },
+        "enabled": {
+          "default": false,
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "max_cost_usd": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Cost Usd"
+        },
+        "model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model"
+        },
+        "provider": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Provider"
+        }
+      },
+      "title": "JudgeConfig",
+      "type": "object"
+    },
+    "Limits": {
+      "additionalProperties": false,
+      "description": "Hard stops for one run.",
+      "properties": {
+        "input_per_1k": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Input Per 1K"
+        },
+        "max_cost_usd": {
+          "default": 2.0,
+          "minimum": 0,
+          "title": "Max Cost Usd",
+          "type": "number"
+        },
+        "max_seconds": {
+          "default": 60.0,
+          "exclusiveMinimum": 0,
+          "title": "Max Seconds",
+          "type": "number"
+        },
+        "max_steps": {
+          "default": 20,
+          "exclusiveMinimum": 0,
+          "title": "Max Steps",
+          "type": "integer"
+        },
+        "output_per_1k": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Output Per 1K"
+        }
+      },
+      "title": "Limits",
+      "type": "object"
+    },
+    "Privacy": {
+      "additionalProperties": false,
+      "description": "Redaction rules and whether reports may include message content.",
+      "properties": {
+        "redact": {
+          "$ref": "#/$defs/Redaction"
+        },
+        "reports_include_content": {
+          "default": false,
+          "title": "Reports Include Content",
+          "type": "boolean"
+        }
+      },
+      "title": "Privacy",
+      "type": "object"
+    },
+    "Redaction": {
+      "additionalProperties": false,
+      "description": "What is masked before anything is stored.",
+      "properties": {
+        "fields": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Fields",
+          "type": "array"
+        },
+        "patterns": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Patterns",
+          "type": "array"
+        }
+      },
+      "title": "Redaction",
+      "type": "object"
+    },
+    "RunConfig": {
+      "additionalProperties": false,
+      "description": "How many times each case runs and how many run at once.",
+      "properties": {
+        "concurrency": {
+          "default": 1,
+          "exclusiveMinimum": 0,
+          "title": "Concurrency",
+          "type": "integer"
+        },
+        "repeat": {
+          "default": 1,
+          "exclusiveMinimum": 0,
+          "title": "Repeat",
+          "type": "integer"
+        }
+      },
+      "title": "RunConfig",
+      "type": "object"
+    },
+    "ToolDeclaration": {
+      "additionalProperties": false,
+      "description": "Whether calling a tool changes state in the outside world.",
+      "properties": {
+        "changes_state": {
+          "title": "Changes State",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "changes_state"
+      ],
+      "title": "ToolDeclaration",
+      "type": "object"
+    },
+    "Versions": {
+      "additionalProperties": false,
+      "description": "Labels for what Covenance cannot detect, recorded with each run and pin (VL-60).",
+      "properties": {
+        "agent": {
+          "default": "unknown",
+          "minLength": 1,
+          "title": "Agent",
+          "type": "string"
+        },
+        "model": {
+          "default": "unknown",
+          "minLength": 1,
+          "title": "Model",
+          "type": "string"
+        },
+        "prompt": {
+          "default": "unknown",
+          "minLength": 1,
+          "title": "Prompt",
+          "type": "string"
+        }
+      },
+      "title": "Versions",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "The whole `vow.yaml` file.",
+  "properties": {
+    "agent": {
+      "$ref": "#/$defs/AgentConfig"
+    },
+    "checks": {
+      "patternProperties": {
+        "^local\\.[A-Za-z0-9_][A-Za-z0-9_.-]*$": {
+          "pattern": "^[A-Za-z_][\\w.]*:[A-Za-z_]\\w*$",
+          "type": "string"
+        }
+      },
+      "title": "Checks",
+      "type": "object"
+    },
+    "explain": {
+      "$ref": "#/$defs/ExplainConfig"
+    },
+    "judge": {
+      "$ref": "#/$defs/JudgeConfig"
+    },
+    "limits": {
+      "$ref": "#/$defs/Limits"
+    },
+    "plugins": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Plugins",
+      "type": "array"
+    },
+    "privacy": {
+      "$ref": "#/$defs/Privacy"
+    },
+    "run": {
+      "$ref": "#/$defs/RunConfig"
+    },
+    "tools": {
+      "additionalProperties": {
+        "$ref": "#/$defs/ToolDeclaration"
+      },
+      "title": "Tools",
+      "type": "object"
+    },
+    "version": {
+      "title": "Version",
+      "type": "integer"
+    },
+    "versions": {
+      "$ref": "#/$defs/Versions"
+    }
+  },
+  "required": [
+    "version",
+    "agent"
+  ],
+  "title": "ProjectConfig",
+  "type": "object"
+}

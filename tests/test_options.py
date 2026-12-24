@@ -1,4 +1,4 @@
-"""Unit tests for covenant.cli.options.apply_shared."""
+"""Unit tests for covenance.cli.options.apply_shared."""
 
 from __future__ import annotations
 
@@ -7,8 +7,8 @@ from typing import cast
 import pytest
 import typer
 
-from covenant.cli.options import apply_shared
-from covenant.cli.output import OutputFormat, Settings
+from covenance.cli.options import apply_shared
+from covenance.cli.output import OutputFormat, Settings
 
 
 class _FakeContext:

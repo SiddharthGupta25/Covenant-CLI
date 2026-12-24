@@ -15,9 +15,9 @@ from typing import Any, Generic, TypeVar
 
 import pytest
 
-from covenant.adapters.frameworks import langgraph_agent, openai_agent
-from covenant.adapters.recording import RunRecorder, recording
-from covenant.core.limits import CostLimit, CostLimitError, RunBudget
+from covenance.adapters.frameworks import langgraph_agent, openai_agent
+from covenance.adapters.recording import RunRecorder, recording
+from covenance.core.limits import CostLimit, CostLimitError, RunBudget
 
 
 def _record(wrapped: Callable[[str], Awaitable[str]], recorder: RunRecorder) -> None:

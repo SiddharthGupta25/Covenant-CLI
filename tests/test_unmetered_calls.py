@@ -6,12 +6,12 @@ import asyncio
 import threading
 from pathlib import Path
 
-from covenant.adapters.python_adapter import PythonAdapter
-from covenant.adapters.recording import RunRecorder, note_unmetered_call, recording
-from covenant.core.trace import Trace, Usage
+from covenance.adapters.python_adapter import PythonAdapter
+from covenance.adapters.recording import RunRecorder, note_unmetered_call, recording
+from covenance.core.trace import Trace, Usage
 
 _AGENT = """\
-from covenant.adapters.recording import note_unmetered_call
+from covenance.adapters.recording import note_unmetered_call
 
 def run(message):
     note_unmetered_call()
@@ -50,7 +50,7 @@ def test_join_sums_unmetered_calls_over_turns() -> None:
 _THREADED = """\
 import threading
 
-from covenant import record_usage
+from covenance import record_usage
 
 def run(message):
     thread = threading.Thread(target=record_usage, kwargs={"input_tokens": 5, "output_tokens": 1})

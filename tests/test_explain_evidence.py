@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import pytest
 
-from covenant.core.trace import MessageStep, ToolCallStep, Trace, TraceError, TraceStep
-from covenant.core.verdict import Verdict, broken, undecided
-from covenant.services.explain_evidence import gather_evidence
+from covenance.core.trace import MessageStep, ToolCallStep, Trace, TraceError, TraceStep
+from covenance.core.verdict import Verdict, broken, undecided
+from covenance.services.explain_evidence import gather_evidence
 
 
 def _broken(step: int | None) -> Verdict:

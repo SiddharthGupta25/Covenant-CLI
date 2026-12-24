@@ -6,9 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from covenant.core.located_error import ConfigError
-from covenant.services.trial_expand import expand_case
-from covenant.services.trial_select import ProjectCase, load_cases
+from covenance.core.located_error import ConfigError
+from covenance.services.trial_expand import expand_case
+from covenance.services.trial_select import ProjectCase, load_cases
 
 
 def _project(root: Path, case: str, dataset: str | None = None) -> ProjectCase:

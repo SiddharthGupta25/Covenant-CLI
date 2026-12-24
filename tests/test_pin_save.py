@@ -7,14 +7,14 @@ from pathlib import Path
 
 import pytest
 
-from covenant.core.exit_codes import UsageError
-from covenant.core.located_error import ConfigError
-from covenant.core.run_manifest import RunManifest
-from covenant.services.pin import pin_run
-from covenant.services.pin_store import load_pin, pins_dir
-from covenant.services.trial import run_trial
-from covenant.services.trial_select import CaseSelector
-from covenant.services.trial_store import load_manifest, run_dir, save_manifest
+from covenance.core.exit_codes import UsageError
+from covenance.core.located_error import ConfigError
+from covenance.core.run_manifest import RunManifest
+from covenance.services.pin import pin_run
+from covenance.services.pin_store import load_pin, pins_dir
+from covenance.services.trial import run_trial
+from covenance.services.trial_select import CaseSelector
+from covenance.services.trial_store import load_manifest, run_dir, save_manifest
 
 _NOW = datetime(2026, 12, 22, 10, 0, tzinfo=UTC)
 _LATER = datetime(2026, 12, 22, 11, 0, tzinfo=UTC)

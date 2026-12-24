@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import pytest
 
-from covenant.core.located_error import ConfigError
-from covenant.core.versioning import check_version
-from covenant.core.yaml_loader import load_yaml_text
+from covenance.core.located_error import ConfigError
+from covenance.core.versioning import check_version
+from covenance.core.yaml_loader import load_yaml_text
 
 
 def _fail(text: str, supported: tuple[int, ...] = (1,)) -> ConfigError:
@@ -43,7 +43,7 @@ def test_check_version_newer_than_supported_suggests_upgrade() -> None:
     error = _fail("version: 9\n").errors[0]
 
     assert error.message == "unsupported version 9 (supported: 1)"
-    assert "Upgrade covenant" in error.fix
+    assert "Upgrade covenance" in error.fix
 
 
 def test_check_version_older_than_newest_suggests_migrating() -> None:

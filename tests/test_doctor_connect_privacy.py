@@ -6,15 +6,15 @@ from pathlib import Path
 
 import pytest
 
-from covenant.cli import app as app_module
-from covenant.core.exit_codes import ExitCode
-from covenant.services.init_writer import init_project
+from covenance.cli import app as app_module
+from covenance.core.exit_codes import ExitCode
+from covenance.services.init_writer import init_project
 
 _CARD = "4111111111111111"
 _EMAIL = "pat@example.test"
 _PLAIN = "def run(message):\n    return 'hi'\n"
 _TRACED = f"""\
-from covenant import tool
+from covenance import tool
 
 @tool(changes_state=False)
 def lookup(email):

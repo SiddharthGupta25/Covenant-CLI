@@ -8,18 +8,18 @@ from pathlib import Path
 
 import pytest
 
-from covenant.cli import app as app_module
-from covenant.core.checks.builtin import builtin_registry
-from covenant.core.exit_codes import ExitCode
-from covenant.services.check_plugins import load_registry
-from covenant.services.init_writer import init_project
-from covenant.services.lint import lint_project
-from covenant.services.project_checks import add_project_checks
+from covenance.cli import app as app_module
+from covenance.core.checks.builtin import builtin_registry
+from covenance.core.exit_codes import ExitCode
+from covenance.services.check_plugins import load_registry
+from covenance.services.init_writer import init_project
+from covenance.services.lint import lint_project
+from covenance.services.project_checks import add_project_checks
 
 _CHECKS = """\
 from pathlib import Path
 
-from covenant.core.checks.base import Check, CheckParams, Outcome
+from covenance.core.checks.base import Check, CheckParams, Outcome
 
 Path("imported.txt").write_text("yes", encoding="utf-8")
 
@@ -242,7 +242,7 @@ def test_add_project_checks_same_module_name_in_two_projects_does_not_leak(
         root = tmp_path / name
         root.mkdir()
         (root / "rules.py").write_text(
-            "from covenant.core.checks.base import Check, CheckParams, Outcome\n"
+            "from covenance.core.checks.base import Check, CheckParams, Outcome\n"
             "c = Check('local.c', CheckParams, lambda *_: Outcome.kept('k'), "
             f"min_level={level})\n",
             encoding="utf-8",

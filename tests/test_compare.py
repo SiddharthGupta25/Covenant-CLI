@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from covenant.core.charter_schema import PromiseKind
-from covenant.core.compare import (
+from covenance.core.charter_schema import PromiseKind
+from covenance.core.compare import (
     CaseComparison,
     Label,
     ProjectChanges,
@@ -13,10 +13,10 @@ from covenant.core.compare import (
     compare_projects,
     compare_runs,
 )
-from covenant.core.fingerprint import Fingerprints
-from covenant.core.project_schema import Versions
-from covenant.core.verdict import VerdictStatus
-from covenant.core.verdicts_file import RecordedVerdict, VerdictsFile
+from covenance.core.fingerprint import Fingerprints
+from covenance.core.project_schema import Versions
+from covenance.core.verdict import VerdictStatus
+from covenance.core.verdicts_file import RecordedVerdict, VerdictsFile
 
 KEPT = VerdictStatus.KEPT
 BROKEN = VerdictStatus.BROKEN

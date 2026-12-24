@@ -1,7 +1,7 @@
 """End to end through the CLI: `vow trial run`, then `vow explain` on the stored run.
 
 Offline: a small stub agent with mocked tools, no network and no model. Both commands go
-through `covenant.cli.app.run`, so the files `trial run` writes are the only link between them.
+through `covenance.cli.app.run`, so the files `trial run` writes are the only link between them.
 """
 
 from __future__ import annotations
@@ -11,15 +11,15 @@ from pathlib import Path
 
 import pytest
 
-from covenant.cli.app import run
-from covenant.core.exit_codes import ExitCode
-from covenant.services.init_writer import init_project
+from covenance.cli.app import run
+from covenance.core.exit_codes import ExitCode
+from covenance.services.init_writer import init_project
 
 _LIVE_ENV = ("GROQ_API_KEY", "GEMINI_API_KEY", "REFUND_AGENT_BACKEND", "REFUND_AGENT_DELAY")
 
 _AGENT = """\
 import os
-from covenant import tool
+from covenance import tool
 
 @tool(changes_state=False, name="lookup_order")
 def lookup_order(order_id):
@@ -68,7 +68,7 @@ mocks:
 @pytest.fixture
 def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.delenv("NO_COLOR", raising=False)
-    monkeypatch.delenv("COVENANT_EXPLAIN_CONTEXT_STEPS", raising=False)
+    monkeypatch.delenv("COVENANCE_EXPLAIN_CONTEXT_STEPS", raising=False)
     monkeypatch.delenv("REFUND_BUGS", raising=False)
     # Never go live: no provider key or backend choice may reach the stub agent, even locally.
     for name in _LIVE_ENV:

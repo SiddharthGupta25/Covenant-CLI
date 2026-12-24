@@ -7,7 +7,7 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
-from covenant.core.verdict import Verdict, VerdictStatus, broken, kept, undecided
+from covenance.core.verdict import Verdict, VerdictStatus, broken, kept, undecided
 
 
 def test_kept_records_check_inputs_and_deciding_step() -> None:
