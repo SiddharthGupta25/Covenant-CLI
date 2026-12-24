@@ -157,6 +157,36 @@ vow doctor my-agent --connect --trace-out trace.jsonl # also save that turn's tr
 
 Each check is `pass`, `warn` or `fail`, with a fix for anything that isn't a pass. Without `--connect` it works offline and never runs your code. With `--connect` it imports your agent and sends it one test message, so your code does run, with real (unmocked) tools; it adds an `agent_connect` row, which shows the connection level reached (1 answers, 2 traced; the test turn uses no mocks, so never 3). The row and the `--trace-out` file are redacted. The row is `fail` (exit 4) if the agent can't be started, and `warn` if it started but raised. If a `@tool` contradicts `vow.yaml`, it exits 3 before the agent is called (see "Declaring tools" below). A fresh project warns until `agent.target` in `vow.yaml` points at your agent. Exit 0 if nothing failed, 3 if `vow.yaml` is missing or invalid, 4 for any other fail. The `schemas_valid` check validates every project file against its schema, the same way `vow draft lint` does.
 
+## Seeing the settings: `vow config show`
+
+```
+vow config show [PATH]
+```
+
+Lists every setting of `vow.yaml` as a run would resolve it, and where each value came from: `default`, `vow.yaml` or `env COVENANT_...`. A value written in `vow.yaml` is reported as `vow.yaml` even when it equals the default, and a blank variable is ignored.
+
+```bash
+COVENANT_LIMITS_MAX_SECONDS=30 vow config show my-agent             # bash, zsh
+```
+
+```powershell
+$env:COVENANT_LIMITS_MAX_SECONDS = "30"; vow config show my-agent   # PowerShell
+```
+
+```
+Setting              Value                      Source
+limits.max_steps     10                         vow.yaml
+limits.max_seconds   30.0                       env COVENANT_LIMITS_MAX_SECONDS
+limits.max_cost_usd  2.0                        default
+judge.api_key        env:OPENAI_API_KEY (set)   vow.yaml
+```
+
+(Only some rows are shown here.) `-o json` and `-o yaml` give the same rows as `{setting, value, source}`. Each tool, header and project check gets its own row.
+
+**Secrets are not printed.** `judge.api_key` and `agent.headers` show the reference, and for `env:` whether the variable is set; a `keyring:` reference is shown as written and the keyring is not opened. Other values have URL passwords masked and go through `privacy.redact`, which is best effort (see "Redaction" below), so do not rely on it for a secret written somewhere else, such as a command-line argument in `agent.target`.
+
+It reads `vow.yaml` and the environment only: it works offline, imports none of your code and writes nothing. It exits 3 for a missing or invalid `vow.yaml` or a bad environment value, with the same message as `vow trial run`.
+
 ## Try it: `vow draft lint`
 
 ```
