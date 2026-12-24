@@ -13,9 +13,9 @@ from typing import Any
 
 import pytest
 
-from covenant.adapters.base import AdapterError
-from covenant.adapters.frameworks import langgraph_agent, openai_agent
-from covenant.adapters.python_adapter import PythonAdapter
+from covenance.adapters.base import AdapterError
+from covenance.adapters.frameworks import langgraph_agent, openai_agent
+from covenance.adapters.python_adapter import PythonAdapter
 
 
 @dataclass
@@ -93,7 +93,7 @@ def test_openai_agent_sdk_missing_raises_adapter_error(monkeypatch: pytest.Monke
 
 _WRAPPED_MODULE = """
 from types import SimpleNamespace
-from covenant.adapters.frameworks import langgraph_agent, openai_agent
+from covenance.adapters.frameworks import langgraph_agent, openai_agent
 
 class Graph:
     async def ainvoke(self, payload):
@@ -133,7 +133,7 @@ def test_openai_agent_runner_error_is_recorded_in_trace(
     monkeypatch.setitem(sys.modules, "agents", types.SimpleNamespace(Runner=Runner))
     (tmp_path / "oa.py").write_text(
         textwrap.dedent(
-            "from covenant.adapters.frameworks import openai_agent\nrun = openai_agent(object())\n"
+            "from covenance.adapters.frameworks import openai_agent\nrun = openai_agent(object())\n"
         ),
         encoding="utf-8",
     )

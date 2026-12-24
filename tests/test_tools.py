@@ -8,16 +8,16 @@ from typing import Any
 
 import pytest
 
-from covenant import tool
-from covenant.adapters.recording import RunRecorder, current_recorder, recording
-from covenant.core.case_schema import ToolMock
-from covenant.core.mocks import (
+from covenance import tool
+from covenance.adapters.recording import RunRecorder, current_recorder, recording
+from covenance.core.case_schema import ToolMock
+from covenance.core.mocks import (
     MockedToolError,
     MockExhaustedError,
     MockState,
     UnmockedToolError,
 )
-from covenant.tools import tool_info
+from covenance.tools import tool_info
 
 
 class _Clock:

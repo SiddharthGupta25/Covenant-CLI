@@ -10,31 +10,31 @@ from pathlib import Path
 
 import pytest
 
-from covenant.cli.app import run as run_cli
-from covenant.core.exit_codes import ExitCode
-from covenant.core.limits import (
+from covenance.cli.app import run as run_cli
+from covenance.core.exit_codes import ExitCode
+from covenance.core.limits import (
     CostLimit,
     CostLimitError,
     RunBudget,
     StepLimitError,
     TimeLimitError,
 )
-from covenant.core.project_schema import Limits, ProjectConfig
-from covenant.core.trace import ToolCallStep
-from covenant.core.validation import validate_model
-from covenant.core.yaml_loader import load_yaml_file
-from covenant.services.init_templates import TEMPLATES
-from covenant.services.trial import execute_trial, plan_trial, run_trial
-from covenant.services.trial_expand import expand_case
-from covenant.services.trial_run import CaseResult, run_cases
-from covenant.services.trial_select import CaseSelector, load_cases
+from covenance.core.project_schema import Limits, ProjectConfig
+from covenance.core.trace import ToolCallStep
+from covenance.core.validation import validate_model
+from covenance.core.yaml_loader import load_yaml_file
+from covenance.services.init_templates import TEMPLATES
+from covenance.services.trial import execute_trial, plan_trial, run_trial
+from covenance.services.trial_expand import expand_case
+from covenance.services.trial_run import CaseResult, run_cases
+from covenance.services.trial_select import CaseSelector, load_cases
 
 _AGENT = """\
 import asyncio
 import time
 
-from covenant import record_usage, tool
-from covenant.adapters.recording import note_unmetered_call
+from covenance import record_usage, tool
+from covenance.adapters.recording import note_unmetered_call
 
 @tool(changes_state=True, name="work")
 def work():
@@ -178,7 +178,7 @@ def test_run_trial_applies_limits_from_vow_yaml(tmp_path: Path) -> None:
 def test_plan_trial_environment_overrides_vow_yaml_limits(tmp_path: Path) -> None:
     _project(tmp_path, "limits: {max_steps: 2}")
 
-    plan = plan_trial(tmp_path, CaseSelector(), {"COVENANT_LIMITS_MAX_STEPS": "9"})
+    plan = plan_trial(tmp_path, CaseSelector(), {"COVENANCE_LIMITS_MAX_STEPS": "9"})
 
     assert plan.limits.max_steps == 9
 
@@ -262,7 +262,7 @@ def test_run_budget_cost_past_the_limit_refuses_later_steps() -> None:
 
 
 _PRICED = "input_per_1k: 0.1, output_per_1k: 0.2"
-_ENV_LIMIT = {"COVENANT_LIMITS_MAX_COST_USD": "1"}
+_ENV_LIMIT = {"COVENANCE_LIMITS_MAX_COST_USD": "1"}
 
 
 @pytest.mark.parametrize(
@@ -302,7 +302,7 @@ def test_execute_trial_warns_when_an_explicit_cost_limit_is_not_enforced(
 def test_trial_run_cost_warning_goes_to_stderr_only(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.delenv("COVENANT_LIMITS_MAX_COST_USD", raising=False)
+    monkeypatch.delenv("COVENANCE_LIMITS_MAX_COST_USD", raising=False)
     _project(tmp_path, "limits: {max_cost_usd: 1}")
 
     code = run_cli(["trial", "run", str(tmp_path), "--output", "json", "--quiet", "--no-color"])

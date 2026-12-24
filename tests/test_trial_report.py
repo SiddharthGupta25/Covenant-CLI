@@ -4,13 +4,13 @@ from __future__ import annotations
 
 import pytest
 
-from covenant.core.charter_schema import PromiseKind
-from covenant.core.exit_codes import ExitCode
-from covenant.core.trace import Usage
-from covenant.core.verdict import Verdict, VerdictStatus
-from covenant.services.trial import AGENT_ERROR, COMPLETED, FAILED, CaseSummary, TrialSummary
-from covenant.services.trial_report import build_report, totals_lines
-from covenant.services.trial_verdicts import PromiseStatus
+from covenance.core.charter_schema import PromiseKind
+from covenance.core.exit_codes import ExitCode
+from covenance.core.trace import Usage
+from covenance.core.verdict import Verdict, VerdictStatus
+from covenance.services.trial import AGENT_ERROR, COMPLETED, FAILED, CaseSummary, TrialSummary
+from covenance.services.trial_report import build_report, totals_lines
+from covenance.services.trial_verdicts import PromiseStatus
 
 K, B, U = VerdictStatus.KEPT, VerdictStatus.BROKEN, VerdictStatus.UNDECIDED
 
@@ -47,7 +47,7 @@ def _summary(
     kinds = kinds or {"a-must": "must", "b-never": "must_never", "c-should": "should"}
     return TrialSummary(
         run_id="20261220T100000Z",
-        directory=".covenant/runs/20261220T100000Z",
+        directory=".covenance/runs/20261220T100000Z",
         cases=cases,
         live_cases=(),
         aborted=None,

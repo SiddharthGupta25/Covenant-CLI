@@ -8,12 +8,12 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from covenant.core.exit_codes import UsageError
-from covenant.core.fingerprint import Fingerprints
-from covenant.core.located_error import ConfigError
-from covenant.core.pin import Pin, PinResults
-from covenant.core.project_schema import Versions
-from covenant.services.pin_store import load_pin, pin_dir, pins_dir, save_pin
+from covenance.core.exit_codes import UsageError
+from covenance.core.fingerprint import Fingerprints
+from covenance.core.located_error import ConfigError
+from covenance.core.pin import Pin, PinResults
+from covenance.core.project_schema import Versions
+from covenance.services.pin_store import load_pin, pin_dir, pins_dir, save_pin
 
 
 def _pin(name: str = "first-good", note: str = "checked by hand") -> Pin:
@@ -44,7 +44,7 @@ def test_save_pin_stores_the_pin_and_copies_its_files(tmp_path: Path) -> None:
 
     folder = save_pin(tmp_path, _pin(), run)
 
-    assert folder == tmp_path / ".covenant" / "pins" / "first-good"
+    assert folder == tmp_path / ".covenance" / "pins" / "first-good"
     assert load_pin(tmp_path, "first-good") == _pin()
     assert sorted(p.name for p in folder.iterdir()) == sorted(
         ["pin.yaml", *(p.name for p in run.iterdir())]

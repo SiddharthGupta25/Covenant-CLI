@@ -8,18 +8,18 @@ from pathlib import Path
 
 import pytest
 
-from covenant.adapters.base import AdapterError
-from covenant.core.exit_codes import ExitCode
-from covenant.core.mocks import MockExhaustedError, UnmockedToolError
-from covenant.core.trace import MessageStep, ToolCallStep, Trace
-from covenant.services import trial_run
-from covenant.services.trial_expand import CaseRun, expand_case
-from covenant.services.trial_run import case_mocks, run_case, run_cases
-from covenant.services.trial_select import load_cases
-from covenant.services.trial_store import load_trace, save_trace
+from covenance.adapters.base import AdapterError
+from covenance.core.exit_codes import ExitCode
+from covenance.core.mocks import MockExhaustedError, UnmockedToolError
+from covenance.core.trace import MessageStep, ToolCallStep, Trace
+from covenance.services import trial_run
+from covenance.services.trial_expand import CaseRun, expand_case
+from covenance.services.trial_run import case_mocks, run_case, run_cases
+from covenance.services.trial_select import load_cases
+from covenance.services.trial_store import load_trace, save_trace
 
 _AGENT = """\
-from covenant import tool
+from covenance import tool
 
 @tool(changes_state=False, name="flights.search")
 def search(city):

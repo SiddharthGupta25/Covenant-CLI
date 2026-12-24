@@ -7,16 +7,16 @@ from pathlib import Path
 
 import pytest
 
-from covenant.core.exit_codes import ExitCode, UsageError
-from covenant.core.verdict import VerdictStatus
-from covenant.core.verdicts_file import VerdictsFile
-from covenant.services.init_writer import init_project
-from covenant.services.trial import run_trial
-from covenant.services.trial_select import CaseSelector
-from covenant.services.trial_store import load_verdicts
+from covenance.core.exit_codes import ExitCode, UsageError
+from covenance.core.verdict import VerdictStatus
+from covenance.core.verdicts_file import VerdictsFile
+from covenance.services.init_writer import init_project
+from covenance.services.trial import run_trial
+from covenance.services.trial_select import CaseSelector
+from covenance.services.trial_store import load_verdicts
 
 _AGENT = """\
-from covenant import tool
+from covenance import tool
 
 @tool(changes_state=False, name="lookup")
 def lookup(x):
@@ -29,7 +29,7 @@ def run(message):
 """
 _PLAIN = "def run(message):\n    return f'echo: {message}'\n"
 _NOW = datetime(2026, 12, 19, 10, 15, tzinfo=UTC)
-_RUN_DIR = Path(".covenant") / "runs" / "20261219T101500Z"
+_RUN_DIR = Path(".covenance") / "runs" / "20261219T101500Z"
 _CARD = "4111111111111111"
 _MOCKS = "mocks:\n  lookup: {result: ok}\n"
 

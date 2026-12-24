@@ -6,13 +6,13 @@ from pathlib import Path
 
 import pytest
 
-from covenant.core.charter_schema import Charter
-from covenant.core.checks.builtin import builtin_registry
-from covenant.core.checks.engine import evaluate_promise
-from covenant.core.exit_codes import UsageError
-from covenant.core.trace import MessageStep, Trace
-from covenant.core.verdict import VerdictStatus
-from covenant.services.check_files import resolve_schema_files
+from covenance.core.charter_schema import Charter
+from covenance.core.checks.builtin import builtin_registry
+from covenance.core.checks.engine import evaluate_promise
+from covenance.core.exit_codes import UsageError
+from covenance.core.trace import MessageStep, Trace
+from covenance.core.verdict import VerdictStatus
+from covenance.services.check_files import resolve_schema_files
 
 
 def _charter(check: dict[str, object]) -> Charter:

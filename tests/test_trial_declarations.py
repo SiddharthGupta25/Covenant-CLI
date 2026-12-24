@@ -6,14 +6,14 @@ from pathlib import Path
 
 import pytest
 
-from covenant.cli import app as app_module
-from covenant.core.exit_codes import ExitCode
-from covenant.services.init_writer import init_project
+from covenance.cli import app as app_module
+from covenance.core.exit_codes import ExitCode
+from covenance.services.init_writer import init_project
 
 _AGENT = """\
 from pathlib import Path
 
-from covenant import tool
+from covenance import tool
 
 @tool(changes_state=True)
 def refund(amount):
@@ -57,7 +57,7 @@ def test_trial_run_changes_state_conflict_exits_three_before_the_agent_runs(
     assert captured.out == ""
     assert not (project / "agent_ran").exists()
     assert not (project / "tool_ran").exists()
-    assert not (project / ".covenant" / "runs").exists()
+    assert not (project / ".covenance" / "runs").exists()
 
 
 @pytest.mark.parametrize("tools", ["{refund: {changes_state: true}}", "{}"])

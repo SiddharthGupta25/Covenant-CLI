@@ -1,11 +1,11 @@
-"""Unit tests for covenant.cli.help."""
+"""Unit tests for covenance.cli.help."""
 
 from __future__ import annotations
 
 import pytest
 from typer.testing import CliRunner
 
-from covenant.cli.app import GROUPS, app
+from covenance.cli.app import GROUPS, app
 
 runner = CliRunner()
 

@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from ruamel.yaml import YAML
 
-from covenant.cli import app
+from covenance.cli import app
 
 SECRET = "sk-very-secret-value"
 
@@ -22,7 +22,7 @@ def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         newline="\n",
     )
     monkeypatch.setenv("MY_KEY", SECRET)
-    monkeypatch.setenv("COVENANT_LIMITS_MAX_SECONDS", "30")
+    monkeypatch.setenv("COVENANCE_LIMITS_MAX_SECONDS", "30")
     monkeypatch.setenv("COLUMNS", "200")
     return tmp_path
 
@@ -37,7 +37,7 @@ def test_config_show_table_lists_values_and_sources(
     assert code == 0
     assert lines["Setting"] == ["Value", "Source", "Note"]
     assert lines["limits.max_steps"] == ["10", "vow.yaml"]
-    assert lines["limits.max_seconds"] == ["30.0", "env", "COVENANT_LIMITS_MAX_SECONDS"]
+    assert lines["limits.max_seconds"] == ["30.0", "env", "COVENANCE_LIMITS_MAX_SECONDS"]
     assert lines["judge.enabled"] == ["false", "default", "not", "used", "yet"]
     assert lines["judge.api_key"] == ["env:MY_KEY", "(set)", "vow.yaml", "not", "used", "yet"]
     assert "\x1b" not in out
@@ -76,7 +76,7 @@ def test_config_show_path_defaults_to_current_directory(
 
 @pytest.mark.parametrize(
     ("variable", "value"),
-    [("COVENANT_LIMITS_MAX_STEPS", "many"), ("COVENANT_LIMITS_MAX_STEPS", "0")],
+    [("COVENANCE_LIMITS_MAX_STEPS", "many"), ("COVENANCE_LIMITS_MAX_STEPS", "0")],
 )
 def test_config_show_bad_environment_value_exits_3(
     project: Path,
@@ -109,7 +109,7 @@ def test_config_show_narrow_terminal_keeps_each_setting_on_one_line(
 
     lines = capsys.readouterr().out.splitlines()
     assert any(
-        line.startswith("limits.max_seconds ") and line.endswith("COVENANT_LIMITS_MAX_SECONDS")
+        line.startswith("limits.max_seconds ") and line.endswith("COVENANCE_LIMITS_MAX_SECONDS")
         for line in lines
     )
 
@@ -117,14 +117,14 @@ def test_config_show_narrow_terminal_keeps_each_setting_on_one_line(
 def test_config_show_warns_about_misspelled_variable_without_its_value(
     project: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.setenv("COVENANT_LIMIT_MAX_STEPS", SECRET)
+    monkeypatch.setenv("COVENANCE_LIMIT_MAX_STEPS", SECRET)
 
     code = app.run(["config", "show", str(project), "-o", "json", "--quiet"])
 
     captured = capsys.readouterr()
     warning = " ".join(captured.err.split())
     assert code == 0
-    assert "COVENANT_LIMIT_MAX_STEPS is not a setting" in warning
-    assert "Did you mean COVENANT_LIMITS_MAX_STEPS?" in warning
+    assert "COVENANCE_LIMIT_MAX_STEPS is not a setting" in warning
+    assert "Did you mean COVENANCE_LIMITS_MAX_STEPS?" in warning
     assert SECRET not in captured.out + captured.err
     assert json.loads(captured.out)

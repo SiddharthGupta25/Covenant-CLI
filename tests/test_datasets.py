@@ -6,9 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from covenant.core.located_error import ConfigError
-from covenant.core.yaml_loader import LoadedYaml, load_yaml_file
-from covenant.services.datasets import load_rows, missing_value_errors, reference_error
+from covenance.core.located_error import ConfigError
+from covenance.core.yaml_loader import LoadedYaml, load_yaml_file
+from covenance.services.datasets import load_rows, missing_value_errors, reference_error
 
 
 def _case(root: Path) -> LoadedYaml:

@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import pytest
 
-from covenant.core.charter_schema import Promise
-from covenant.core.checks.builtin import builtin_registry
-from covenant.core.exit_codes import ExitCode
-from covenant.core.trace import MessageStep, ToolCallStep, Trace
-from covenant.core.verdict import Verdict, VerdictStatus, broken, kept, undecided
-from covenant.services.trial_verdicts import (
+from covenance.core.charter_schema import Promise
+from covenance.core.checks.builtin import builtin_registry
+from covenance.core.exit_codes import ExitCode
+from covenance.core.trace import MessageStep, ToolCallStep, Trace
+from covenance.core.verdict import Verdict, VerdictStatus, broken, kept, undecided
+from covenance.services.trial_verdicts import (
     PromiseStatus,
     evaluate_run,
     summarise_promises,

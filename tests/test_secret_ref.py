@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 from pydantic import BaseModel, ConfigDict, ValidationError
 
-from covenant.core.secrets import SecretRef
+from covenance.core.secrets import SecretRef
 
 
 class _Holder(BaseModel):
@@ -20,7 +20,7 @@ class _Holder(BaseModel):
         "env:JUDGE_API_KEY",
         "env:_X",
         "env:A1_B2",
-        "keyring:covenant/judge",
+        "keyring:covenance/judge",
         "keyring:my-service/api_key.v2",
     ],
 )

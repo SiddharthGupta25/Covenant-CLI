@@ -10,8 +10,8 @@ from pathlib import Path
 
 import pytest
 
-from covenant.cli.app import run
-from covenant.core.exit_codes import ExitCode
+from covenance.cli.app import run
+from covenance.core.exit_codes import ExitCode
 
 _FILES = {
     "vow.yaml": (
@@ -35,7 +35,7 @@ _FILES = {
     ),
 }
 _AGENT = """\
-from covenant import tool
+from covenance import tool
 
 
 @tool(name="orders.lookup", changes_state=False)

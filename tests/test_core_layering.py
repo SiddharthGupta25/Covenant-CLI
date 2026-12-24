@@ -7,10 +7,10 @@ from pathlib import Path
 
 import pytest
 
-import covenant.core as core_package
+import covenance.core as core_package
 
 _CORE_FILES = sorted(Path(core_package.__file__).parent.glob("*.py"))
-_FORBIDDEN = ("covenant.services", "covenant.cli", "covenant.adapters")
+_FORBIDDEN = ("covenance.services", "covenance.cli", "covenance.adapters")
 
 
 @pytest.mark.parametrize("path", _CORE_FILES, ids=lambda p: p.name)

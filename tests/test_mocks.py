@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import pytest
 
-from covenant.core.case_schema import MockSpec, ToolMock
-from covenant.core.exit_codes import ExitCode, VowError
-from covenant.core.mocks import (
+from covenance.core.case_schema import MockSpec, ToolMock
+from covenance.core.exit_codes import ExitCode, VowError
+from covenance.core.mocks import (
     MockExhaustedError,
     MockOutcome,
     MockState,

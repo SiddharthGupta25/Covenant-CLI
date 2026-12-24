@@ -7,16 +7,16 @@ from pathlib import Path
 
 import pytest
 
-from covenant.core.charter_schema import Charter
-from covenant.core.fingerprint import Fingerprints, fingerprint
-from covenant.core.run_manifest import RunManifest
-from covenant.core.validation import validate_model
-from covenant.core.yaml_loader import load_yaml_file
-from covenant.services.check_files import resolve_schema_files
-from covenant.services.fingerprints import project_fingerprints
-from covenant.services.trial import execute_trial, plan_trial
-from covenant.services.trial_select import CaseSelector, load_cases
-from covenant.services.trial_store import load_manifest, run_dir, save_manifest
+from covenance.core.charter_schema import Charter
+from covenance.core.fingerprint import Fingerprints, fingerprint
+from covenance.core.run_manifest import RunManifest
+from covenance.core.validation import validate_model
+from covenance.core.yaml_loader import load_yaml_file
+from covenance.services.check_files import resolve_schema_files
+from covenance.services.fingerprints import project_fingerprints
+from covenance.services.trial import execute_trial, plan_trial
+from covenance.services.trial_select import CaseSelector, load_cases
+from covenance.services.trial_store import load_manifest, run_dir, save_manifest
 
 _CONFIG = """\
 version: 1

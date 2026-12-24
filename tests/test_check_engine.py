@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from covenant.core.charter_schema import Promise
-from covenant.core.checks import (
+from covenance.core.charter_schema import Promise
+from covenance.core.checks import (
     Check,
     CheckContext,
     CheckParams,
@@ -13,8 +13,8 @@ from covenant.core.checks import (
     Outcome,
     evaluate_promise,
 )
-from covenant.core.trace import MessageStep, Trace
-from covenant.core.verdict import Verdict, VerdictStatus
+from covenance.core.trace import MessageStep, Trace
+from covenance.core.verdict import Verdict, VerdictStatus
 
 
 class _Params(CheckParams):

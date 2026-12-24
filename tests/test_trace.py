@@ -11,7 +11,7 @@ import pytest
 from pydantic import ValidationError
 from ruamel.yaml import YAML
 
-from covenant.core.trace import MessageStep, ToolCallStep, Trace, TraceError, Usage
+from covenance.core.trace import MessageStep, ToolCallStep, Trace, TraceError, Usage
 
 
 def _sample() -> Trace:
@@ -202,7 +202,7 @@ def test_trace_jsonl_round_trips_timestamps_as_iso_utc() -> None:
 
 
 def test_join_renumbers_steps_and_sums_usage() -> None:
-    from covenant.core.trace import MessageStep, Trace, TraceError, Usage
+    from covenance.core.trace import MessageStep, Trace, TraceError, Usage
 
     a = Trace(
         steps=[MessageStep(step=1, role="user", content="a")],
@@ -223,13 +223,13 @@ def test_join_renumbers_steps_and_sums_usage() -> None:
 
 
 def test_join_of_nothing_is_an_empty_trace() -> None:
-    from covenant.core.trace import Trace
+    from covenance.core.trace import Trace
 
     assert Trace.join([]) == Trace()
 
 
 def test_join_labels_each_error_with_its_turn_and_keeps_an_existing_turn() -> None:
-    from covenant.core.trace import Trace, TraceError
+    from covenance.core.trace import Trace, TraceError
 
     parts = [
         Trace(),
@@ -245,7 +245,7 @@ def test_join_labels_each_error_with_its_turn_and_keeps_an_existing_turn() -> No
 def test_trace_error_turn_must_be_positive() -> None:
     from pydantic import ValidationError
 
-    from covenant.core.trace import TraceError
+    from covenance.core.trace import TraceError
 
     with pytest.raises(ValidationError):
         TraceError(kind="A", message="x", turn=0)

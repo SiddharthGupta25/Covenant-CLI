@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from covenant.core.located_error import ConfigError, LocatedError
-from covenant.services.csv_rows import load_csv_rows
+from covenance.core.located_error import ConfigError, LocatedError
+from covenance.services.csv_rows import load_csv_rows
 
 
 def _load(tmp_path: Path, content: bytes) -> list[dict[str, object]]:

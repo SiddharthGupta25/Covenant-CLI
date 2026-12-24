@@ -6,11 +6,11 @@ from typing import Any
 
 import pytest
 
-from covenant.core.charter_schema import Promise
-from covenant.core.checks import evaluate_promise
-from covenant.core.checks.builtin import builtin_registry
-from covenant.core.trace import MessageStep, ToolCallStep, Trace, Usage
-from covenant.core.verdict import Verdict, VerdictStatus
+from covenance.core.charter_schema import Promise
+from covenance.core.checks import evaluate_promise
+from covenance.core.checks.builtin import builtin_registry
+from covenance.core.trace import MessageStep, ToolCallStep, Trace, Usage
+from covenance.core.verdict import Verdict, VerdictStatus
 
 KEPT = VerdictStatus.KEPT
 BROKEN = VerdictStatus.BROKEN

@@ -6,9 +6,9 @@ from typing import Any
 
 import pytest
 
-from covenant.core.located_error import ConfigError
-from covenant.core.project_schema import ProjectConfig
-from covenant.services.settings import (
+from covenance.core.located_error import ConfigError
+from covenance.core.project_schema import ProjectConfig
+from covenance.services.settings import (
     SettingValue,
     closest_variable,
     resolved_values,
@@ -44,16 +44,16 @@ def test_resolved_values_written_default_is_from_file() -> None:
 
 @pytest.mark.parametrize("limits", [{}, {"max_seconds": 10}])
 def test_resolved_values_environment_beats_default_and_file(limits: dict[str, int]) -> None:
-    env = {"COVENANT_LIMITS_MAX_SECONDS": "30"}
+    env = {"COVENANCE_LIMITS_MAX_SECONDS": "30"}
 
     values = _by_key(resolved_values(_config(limits=limits), env))
 
-    assert values["limits.max_seconds"] == (30.0, "env COVENANT_LIMITS_MAX_SECONDS")
+    assert values["limits.max_seconds"] == (30.0, "env COVENANCE_LIMITS_MAX_SECONDS")
 
 
 @pytest.mark.parametrize("blank", ["", "   "])
 def test_resolved_values_blank_variable_is_ignored(blank: str) -> None:
-    env = {"COVENANT_LIMITS_MAX_STEPS": blank}
+    env = {"COVENANCE_LIMITS_MAX_STEPS": blank}
 
     values = _by_key(resolved_values(_config(limits={"max_steps": 5}), env))
 
@@ -82,24 +82,24 @@ def test_resolved_values_lists_every_setting_once() -> None:
 
 
 def test_resolved_values_bad_variable_raises_config_error() -> None:
-    with pytest.raises(ConfigError, match="COVENANT_LIMITS_MAX_STEPS"):
-        resolved_values(_config(), {"COVENANT_LIMITS_MAX_STEPS": "many"})
+    with pytest.raises(ConfigError, match="COVENANCE_LIMITS_MAX_STEPS"):
+        resolved_values(_config(), {"COVENANCE_LIMITS_MAX_STEPS": "many"})
 
 
-def test_unknown_variables_lists_only_set_covenant_names_that_are_not_settings() -> None:
+def test_unknown_variables_lists_only_set_covenance_names_that_are_not_settings() -> None:
     env = {
-        "COVENANT_LIMIT_MAX_STEPS": "5",
-        "COVENANT_LIMITS_MAX_STEPS": "5",
-        "COVENANT_BLANK": " ",
+        "COVENANCE_LIMIT_MAX_STEPS": "5",
+        "COVENANCE_LIMITS_MAX_STEPS": "5",
+        "COVENANCE_BLANK": " ",
         "PATH": "x",
     }
 
-    assert unknown_variables(env) == ["COVENANT_LIMIT_MAX_STEPS"]
+    assert unknown_variables(env) == ["COVENANCE_LIMIT_MAX_STEPS"]
 
 
 @pytest.mark.parametrize(
     ("name", "expected"),
-    [("COVENANT_LIMIT_MAX_STEPS", "COVENANT_LIMITS_MAX_STEPS"), ("COVENANT_HOME", None)],
+    [("COVENANCE_LIMIT_MAX_STEPS", "COVENANCE_LIMITS_MAX_STEPS"), ("COVENANCE_HOME", None)],
 )
 def test_closest_variable(name: str, expected: str | None) -> None:
     assert closest_variable(name) == expected
@@ -108,7 +108,7 @@ def test_closest_variable(name: str, expected: str | None) -> None:
 @pytest.mark.parametrize("value", ["inf", "-inf", "nan", "Infinity", "1e999"])
 @pytest.mark.parametrize("key", ["MAX_SECONDS", "MAX_COST_USD"])
 def test_resolved_values_non_finite_variable_raises_config_error(key: str, value: str) -> None:
-    variable = f"COVENANT_LIMITS_{key}"
+    variable = f"COVENANCE_LIMITS_{key}"
 
     with pytest.raises(ConfigError, match=variable):
         resolved_values(_config(), {variable: value})

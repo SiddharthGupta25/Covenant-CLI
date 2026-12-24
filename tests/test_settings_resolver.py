@@ -6,11 +6,11 @@ from typing import Any
 
 import pytest
 
-from covenant.core.located_error import ConfigError
-from covenant.core.project_schema import ProjectConfig
-from covenant.core.validation import validate_model
-from covenant.core.yaml_loader import load_yaml_text
-from covenant.services.settings import SETTINGS, env_var_name, resolve_settings
+from covenance.core.located_error import ConfigError
+from covenance.core.project_schema import ProjectConfig
+from covenance.core.validation import validate_model
+from covenance.core.yaml_loader import load_yaml_text
+from covenance.services.settings import SETTINGS, env_var_name, resolve_settings
 
 _AGENT = "version: 1\nagent:\n  adapter: python\n  target: a.b:run\n"
 
@@ -113,7 +113,7 @@ def test_resolve_settings_option_overrides_environment(
 
 
 def test_resolve_settings_option_not_given_falls_through_to_environment() -> None:
-    env = {"COVENANT_RUN_REPEAT": "7"}
+    env = {"COVENANCE_RUN_REPEAT": "7"}
 
     resolved = resolve_settings(_config("run: {repeat: 5}"), env=env, options={"run.repeat": None})
 
@@ -121,7 +121,7 @@ def test_resolve_settings_option_not_given_falls_through_to_environment() -> Non
 
 
 def test_resolve_settings_each_setting_is_resolved_independently() -> None:
-    env = {"COVENANT_RUN_REPEAT": "7"}
+    env = {"COVENANCE_RUN_REPEAT": "7"}
     options = {"run.concurrency": 8}
 
     resolved = resolve_settings(_config("limits: {max_steps: 30}"), env=env, options=options)
@@ -132,7 +132,7 @@ def test_resolve_settings_each_setting_is_resolved_independently() -> None:
 def test_resolve_settings_does_not_touch_the_input_or_other_fields() -> None:
     config = _config("tools: {a.b: {changes_state: true}}\n")
 
-    resolved = resolve_settings(config, env={"COVENANT_RUN_REPEAT": "7"}, options={})
+    resolved = resolve_settings(config, env={"COVENANCE_RUN_REPEAT": "7"}, options={})
 
     assert config.run.repeat == 1
     assert resolved is not config
@@ -141,7 +141,7 @@ def test_resolve_settings_does_not_touch_the_input_or_other_fields() -> None:
 
 
 def test_resolve_settings_ignores_unrelated_and_empty_environment_variables() -> None:
-    env = {"PATH": "/usr/bin", "COVENANT_UNKNOWN": "1", "COVENANT_RUN_REPEAT": ""}
+    env = {"PATH": "/usr/bin", "COVENANCE_UNKNOWN": "1", "COVENANCE_RUN_REPEAT": ""}
 
     resolved = resolve_settings(_config("run: {repeat: 5}"), env=env, options={})
 
@@ -151,13 +151,13 @@ def test_resolve_settings_ignores_unrelated_and_empty_environment_variables() ->
 def test_env_var_name_is_prefixed_upper_snake_case() -> None:
     assert (
         env_var_name("privacy.reports_include_content")
-        == "COVENANT_PRIVACY_REPORTS_INCLUDE_CONTENT"
+        == "COVENANCE_PRIVACY_REPORTS_INCLUDE_CONTENT"
     )
 
 
 @pytest.mark.parametrize("text", ["true", "TRUE", "1", "yes", "on"])
 def test_resolve_settings_environment_true_spellings(text: str) -> None:
-    resolved = resolve_settings(_config(), env={"COVENANT_JUDGE_ENABLED": text}, options={})
+    resolved = resolve_settings(_config(), env={"COVENANCE_JUDGE_ENABLED": text}, options={})
 
     assert resolved.judge.enabled is True
 
@@ -166,7 +166,7 @@ def test_resolve_settings_environment_true_spellings(text: str) -> None:
 def test_resolve_settings_environment_false_spellings(text: str) -> None:
     config = _config("judge: {enabled: true}")
 
-    resolved = resolve_settings(config, env={"COVENANT_JUDGE_ENABLED": text}, options={})
+    resolved = resolve_settings(config, env={"COVENANCE_JUDGE_ENABLED": text}, options={})
 
     assert resolved.judge.enabled is False
 
@@ -174,10 +174,10 @@ def test_resolve_settings_environment_false_spellings(text: str) -> None:
 @pytest.mark.parametrize(
     ("var", "text", "fix_has"),
     [
-        ("COVENANT_RUN_REPEAT", "many", "whole number"),
-        ("COVENANT_RUN_REPEAT", "2.5", "whole number"),
-        ("COVENANT_LIMITS_MAX_SECONDS", "soon", "number"),
-        ("COVENANT_JUDGE_ENABLED", "maybe", "true or false"),
+        ("COVENANCE_RUN_REPEAT", "many", "whole number"),
+        ("COVENANCE_RUN_REPEAT", "2.5", "whole number"),
+        ("COVENANCE_LIMITS_MAX_SECONDS", "soon", "number"),
+        ("COVENANCE_JUDGE_ENABLED", "maybe", "true or false"),
     ],
 )
 def test_resolve_settings_unparseable_environment_value_names_the_variable(
@@ -194,10 +194,10 @@ def test_resolve_settings_unparseable_environment_value_names_the_variable(
 @pytest.mark.parametrize(
     ("var", "text"),
     [
-        ("COVENANT_RUN_REPEAT", "0"),
-        ("COVENANT_RUN_CONCURRENCY", "-1"),
-        ("COVENANT_LIMITS_MAX_STEPS", "0"),
-        ("COVENANT_LIMITS_MAX_COST_USD", "-0.5"),
+        ("COVENANCE_RUN_REPEAT", "0"),
+        ("COVENANCE_RUN_CONCURRENCY", "-1"),
+        ("COVENANCE_LIMITS_MAX_STEPS", "0"),
+        ("COVENANCE_LIMITS_MAX_COST_USD", "-0.5"),
     ],
 )
 def test_resolve_settings_out_of_range_environment_value_blames_the_environment(
@@ -222,7 +222,7 @@ def test_resolve_settings_bad_environment_value_is_blamed_even_when_an_option_ov
     None
 ):
     with pytest.raises(ConfigError) as info:
-        resolve_settings(_config(), env={"COVENANT_RUN_REPEAT": "0"}, options={"run.repeat": 5})
+        resolve_settings(_config(), env={"COVENANCE_RUN_REPEAT": "0"}, options={"run.repeat": 5})
 
     assert info.value.errors[0].file == "environment"
 

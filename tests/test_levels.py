@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from covenant.core.levels import derive_level
+from covenance.core.levels import derive_level
 
 
 @pytest.mark.parametrize(

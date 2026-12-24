@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import pytest
 
-from covenant.core.charter_schema import PromiseKind
-from covenant.core.gate_eval import PromiseOutcome, evaluate_gate, nothing_to_measure
-from covenant.core.gate_schema import Gate
-from covenant.core.validation import validate_model
-from covenant.core.verdict import Verdict, VerdictStatus
-from covenant.core.yaml_loader import load_yaml_text
+from covenance.core.charter_schema import PromiseKind
+from covenance.core.gate_eval import PromiseOutcome, evaluate_gate, nothing_to_measure
+from covenance.core.gate_schema import Gate
+from covenance.core.validation import validate_model
+from covenance.core.verdict import Verdict, VerdictStatus
+from covenance.core.yaml_loader import load_yaml_text
 
 K, B, U = VerdictStatus.KEPT, VerdictStatus.BROKEN, VerdictStatus.UNDECIDED
 

@@ -12,8 +12,8 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from covenant.adapters.base import AdapterError
-from covenant.adapters.python_adapter import PythonAdapter
+from covenance.adapters.base import AdapterError
+from covenance.adapters.python_adapter import PythonAdapter
 
 
 def _write(root: Path, name: str, source: str) -> None:
@@ -58,7 +58,7 @@ def test_run_awaits_async_function_via_asyncmock(
 ) -> None:
     _write(tmp_path, "mock_agent", "def run(message, session):\n    return ''\n")
     mock = AsyncMock(return_value="mocked")
-    monkeypatch.setattr("covenant.adapters.python_adapter._load", lambda target: mock)
+    monkeypatch.setattr("covenance.adapters.python_adapter._load", lambda target: mock)
     adapter = PythonAdapter("mock_agent:run", tmp_path, clock=_fake_clock(0.0, 0.5))
 
     trace = _run(adapter, "hi")

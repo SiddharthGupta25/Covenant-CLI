@@ -13,17 +13,17 @@ from typing import Any, NoReturn
 
 import pytest
 
-from covenant.cli import app as app_module
-from covenant.core.exit_codes import ExitCode
-from covenant.core.mocks import UnmockedToolError
-from covenant.services.doctor import (
+from covenance.cli import app as app_module
+from covenance.core.exit_codes import ExitCode
+from covenance.core.mocks import UnmockedToolError
+from covenance.services.doctor import (
     CheckResult,
     Status,
     exit_code_for,
     run_checks,
     to_records,
 )
-from covenant.services.doctor_checks import (
+from covenance.services.doctor_checks import (
     check_adapter_import,
     check_expected_files,
     check_python_version,
@@ -31,8 +31,8 @@ from covenant.services.doctor_checks import (
     check_writable_state,
     load_vow_config,
 )
-from covenant.services.init_templates import STATE_DIR
-from covenant.services.init_writer import init_project
+from covenance.services.init_templates import STATE_DIR
+from covenance.services.init_writer import init_project
 
 # --------------------
 # test_doctor_result
@@ -448,7 +448,7 @@ def test_doctor_connect_unrunnable_agent_exits_4_without_traceback(
 
 
 _TOOL_AGENT = """\
-from covenant import tool
+from covenance import tool
 
 @tool(changes_state={flag}, name="payments.charge")
 def charge(amount):
@@ -528,7 +528,7 @@ def test_doctor_connect_run_failure_exits_4_without_traceback(
     def fail(root: Path) -> None:
         raise UnmockedToolError("payments.charge")
 
-    monkeypatch.setattr("covenant.services.connect.connect_agent", fail)
+    monkeypatch.setattr("covenance.services.connect.connect_agent", fail)
 
     code, out, err = _doctor(capsys, str(tmp_path), "--connect", "--output", "json")
 
@@ -707,7 +707,7 @@ def test_connect_json_stdout_holds_only_the_report_when_the_agent_prints(tmp_pat
         "    os.write(1, b'[{')\n    return 'hi'\n",
         encoding="utf-8",
     )
-    command = "from covenant.cli.app import main; main()"
+    command = "from covenance.cli.app import main; main()"
 
     done = subprocess.run(
         [

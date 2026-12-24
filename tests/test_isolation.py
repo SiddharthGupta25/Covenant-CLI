@@ -15,16 +15,16 @@ from pathlib import Path
 
 import pytest
 
-from covenant.adapters.isolation import isolated_process_state
-from covenant.adapters.python_adapter import PythonAdapter
-from covenant.core.trace import MessageStep
+from covenance.adapters.isolation import isolated_process_state
+from covenance.adapters.python_adapter import PythonAdapter
+from covenance.core.trace import MessageStep
 
 ONCE_ONLY = """
 import sys
 
-if getattr(sys, "_covenant_once_only", False):
+if getattr(sys, "_covenance_once_only", False):
     raise ImportError("cannot load module more than once per process")
-sys._covenant_once_only = True
+sys._covenance_once_only = True
 """
 
 
@@ -36,8 +36,8 @@ def _forget_imports(tmp_path: Path) -> Iterator[None]:
     for name in set(sys.modules) - before:
         if name.startswith("iso55"):
             del sys.modules[name]
-    if hasattr(sys, "_covenant_once_only"):
-        del sys._covenant_once_only
+    if hasattr(sys, "_covenance_once_only"):
+        del sys._covenance_once_only
 
 
 def _write(root: Path, relative: str, source: str = "") -> None:
@@ -163,7 +163,7 @@ DECLARING_PACKAGES = {
     "decorator": {
         "iso55_tools/__init__.py": "from iso55_tools.impl import lookup\n",
         "iso55_tools/impl.py": """
-            from covenant import tool
+            from covenance import tool
 
             @tool(changes_state=False)
             def lookup() -> str:
@@ -172,7 +172,7 @@ DECLARING_PACKAGES = {
     },
     "factory": {
         "iso55_factory.py": """
-            from covenant import tool
+            from covenance import tool
 
             def make():
                 def lookup() -> str:

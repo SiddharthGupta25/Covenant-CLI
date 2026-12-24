@@ -14,12 +14,12 @@ from typing import Any
 
 import pytest
 
-from covenant.adapters.base import AdapterError
-from covenant.adapters.frameworks import langgraph_agent
-from covenant.core.trace import MessageStep
-from covenant.services.trial_expand import expand_case
-from covenant.services.trial_run import run_cases
-from covenant.services.trial_select import load_cases
+from covenance.adapters.base import AdapterError
+from covenance.adapters.frameworks import langgraph_agent
+from covenance.core.trace import MessageStep
+from covenance.services.trial_expand import expand_case
+from covenance.services.trial_run import run_cases
+from covenance.services.trial_select import load_cases
 
 
 def _message(kind: str, content: str) -> Any:
@@ -72,7 +72,7 @@ def test_langgraph_agent_second_turn_receives_the_first_turn(graph_type: type[_G
     assert _kinds(graph.seen[1]) == ["human", "ai", "tool", "ai", "user"]
     assert [m.content for m in graph.seen[1][:-1]] == ["one", "ai:one", "tool:one", "ai:one"]
     assert graph.seen[1][-1] == ("user", "two")
-    assert all(key.startswith("covenant.") for key in session)
+    assert all(key.startswith("covenance.") for key in session)
 
 
 @pytest.mark.parametrize("bad_turn, error", [("explode", RuntimeError), ("silent", AdapterError)])
@@ -108,7 +108,7 @@ def test_langgraph_agent_without_session_sends_one_message_each_call() -> None:
 _MODULE = """
 from types import SimpleNamespace
 
-from covenant.adapters.frameworks import langgraph_agent
+from covenance.adapters.frameworks import langgraph_agent
 
 class Runnable:
     pass

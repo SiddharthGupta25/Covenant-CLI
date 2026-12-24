@@ -8,20 +8,20 @@ from pathlib import Path
 
 import pytest
 
-from covenant.cli import app as app_module
-from covenant.core.exit_codes import ExitCode
-from covenant.core.located_error import ConfigError
-from covenant.core.trace import Trace
-from covenant.core.verdict import VerdictStatus
-from covenant.services import trial_run
-from covenant.services.init_writer import init_project
-from covenant.services.trial import plan_trial, run_trial
-from covenant.services.trial_expand import CaseRun
-from covenant.services.trial_select import CaseSelector
-from covenant.services.trial_store import load_manifest, load_trace, load_verdicts
+from covenance.cli import app as app_module
+from covenance.core.exit_codes import ExitCode
+from covenance.core.located_error import ConfigError
+from covenance.core.trace import Trace
+from covenance.core.verdict import VerdictStatus
+from covenance.services import trial_run
+from covenance.services.init_writer import init_project
+from covenance.services.trial import plan_trial, run_trial
+from covenance.services.trial_expand import CaseRun
+from covenance.services.trial_select import CaseSelector
+from covenance.services.trial_store import load_manifest, load_trace, load_verdicts
 
 _NOW = datetime(2026, 12, 20, 10, 0, tzinfo=UTC)
-_RUN = Path(".covenant") / "runs" / "20261220T100000Z"
+_RUN = Path(".covenance") / "runs" / "20261220T100000Z"
 _AGENT = "def run(message):\n    return f'echo: {message}'\n"
 _CHARTER = """\
 version: 1

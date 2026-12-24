@@ -7,10 +7,10 @@ from typing import Any
 
 import pytest
 
-from covenant.core.exit_codes import UsageError
-from covenant.core.located_error import ConfigError
-from covenant.core.redaction import MASK, mask_secrets
-from covenant.services.config_show import show_config
+from covenance.core.exit_codes import UsageError
+from covenance.core.located_error import ConfigError
+from covenance.core.redaction import MASK, mask_secrets
+from covenance.services.config_show import show_config
 
 SECRET = "sk-very-secret-value"
 
@@ -189,10 +189,10 @@ def test_mask_secrets_hides_the_item_after_a_secret_flag() -> None:
 def test_show_config_masks_api_key_without_redaction_rules(tmp_path: Path) -> None:
     _project(tmp_path, f"agent: {{adapter: command, target: [node, --api-key, {FAKE}]}}\n")
 
-    rows = _rows(tmp_path, {"COVENANT_JUDGE_MODEL": f"sk-{FAKE}"})
+    rows = _rows(tmp_path, {"COVENANCE_JUDGE_MODEL": f"sk-{FAKE}"})
 
     assert FAKE not in str(rows)
-    assert rows["judge.model"] == (MASK, "env COVENANT_JUDGE_MODEL")
+    assert rows["judge.model"] == (MASK, "env COVENANCE_JUDGE_MODEL")
 
 
 @pytest.mark.parametrize(

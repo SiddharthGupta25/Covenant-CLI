@@ -8,10 +8,10 @@ from typing import Literal
 import pytest
 from pydantic import BaseModel, ConfigDict
 
-from covenant.core.exit_codes import ExitCode
-from covenant.core.located_error import ConfigError, LocatedError
-from covenant.core.validation import validate_model
-from covenant.core.yaml_loader import load_yaml_file
+from covenance.core.exit_codes import ExitCode
+from covenance.core.located_error import ConfigError, LocatedError
+from covenance.core.validation import validate_model
+from covenance.core.yaml_loader import load_yaml_file
 
 NAME = "charter.yaml"
 

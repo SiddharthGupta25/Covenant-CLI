@@ -6,11 +6,11 @@ from pathlib import Path
 
 import pytest
 
-from covenant.core.exit_codes import ExitCode, UsageError
-from covenant.core.located_error import ConfigError
-from covenant.core.run_manifest import RunManifest, RunStatus
-from covenant.services.explain_runs import find_run, list_run_ids
-from covenant.services.trial_store import MANIFEST_FILE, run_dir, save_manifest
+from covenance.core.exit_codes import ExitCode, UsageError
+from covenance.core.located_error import ConfigError
+from covenance.core.run_manifest import RunManifest, RunStatus
+from covenance.services.explain_runs import find_run, list_run_ids
+from covenance.services.trial_store import MANIFEST_FILE, run_dir, save_manifest
 
 STAMP = "20261221T101500Z"
 

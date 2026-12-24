@@ -10,15 +10,15 @@ from typing import Any, NoReturn
 
 import pytest
 
-from covenant.cli import app as app_module
-from covenant.core.exit_codes import ExitCode
-from covenant.core.located_error import ConfigError
-from covenant.services.doctor import Status
-from covenant.services.doctor_checks import check_schemas_valid
-from covenant.services.init_writer import init_project
-from covenant.services.lint import lint_project
-from covenant.services.trial_expand import expand_case
-from covenant.services.trial_select import load_cases
+from covenance.cli import app as app_module
+from covenance.core.exit_codes import ExitCode
+from covenance.core.located_error import ConfigError
+from covenance.services.doctor import Status
+from covenance.services.doctor_checks import check_schemas_valid
+from covenance.services.init_writer import init_project
+from covenance.services.lint import lint_project
+from covenance.services.trial_expand import expand_case
+from covenance.services.trial_select import load_cases
 
 
 @pytest.fixture
@@ -704,7 +704,7 @@ def test_invalid_redaction_pattern_exits_usage_error_before_anything_runs(
     captured = capsys.readouterr()
     assert code == int(ExitCode.USAGE_ERROR)
     assert "regular expression" in " ".join((captured.out + captured.err).split())
-    assert not (project / ".covenant" / "runs").exists()
+    assert not (project / ".covenance" / "runs").exists()
 
 
 @pytest.mark.parametrize(
