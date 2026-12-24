@@ -157,6 +157,38 @@ vow doctor my-agent --connect --trace-out trace.jsonl # also save that turn's tr
 
 Each check is `pass`, `warn` or `fail`, with a fix for anything that isn't a pass. Without `--connect` it works offline and never runs your code. With `--connect` it imports your agent and sends it one test message, so your code does run, with real (unmocked) tools; it adds an `agent_connect` row, which shows the connection level reached (1 answers, 2 traced; the test turn uses no mocks, so never 3). The row and the `--trace-out` file are redacted. The row is `fail` (exit 4) if the agent can't be started, and `warn` if it started but raised. If a `@tool` contradicts `vow.yaml`, it exits 3 before the agent is called (see "Declaring tools" below). A fresh project warns until `agent.target` in `vow.yaml` points at your agent. Exit 0 if nothing failed, 3 if `vow.yaml` is missing or invalid, 4 for any other fail. The `schemas_valid` check validates every project file against its schema, the same way `vow draft lint` does.
 
+## Seeing the settings: `vow config show`
+
+```
+vow config show [PATH]
+```
+
+Lists every setting of `vow.yaml` as a run would resolve it, and where each value came from: `default`, `vow.yaml` or `env COVENANT_...`. A value written in `vow.yaml` is reported as `vow.yaml` even when it equals the default, and a blank variable is ignored. A `COVENANT_*` variable that names no setting, such as a misspelled `COVENANT_LIMIT_MAX_STEPS`, is warned about on stderr.
+
+```bash
+COVENANT_LIMITS_MAX_SECONDS=30 vow config show my-agent             # bash, zsh
+```
+
+```powershell
+$env:COVENANT_LIMITS_MAX_SECONDS = "30"; vow config show my-agent   # PowerShell
+```
+
+```
+Setting              Value                      Source                               Note
+limits.max_steps     10                         vow.yaml
+limits.max_seconds   30.0                       env COVENANT_LIMITS_MAX_SECONDS
+limits.max_cost_usd  2.0                        default
+judge.api_key        env:OPENAI_API_KEY (set)   vow.yaml                             not used yet
+```
+
+(Only some rows are shown here.) `-o json` and `-o yaml` give the same rows as `{setting, value, source, note}`. Each tool, header and project check gets its own row.
+
+Some settings are accepted but have no effect yet, and are noted `not used yet`: `run.repeat`, `run.concurrency`, `judge.*`, `plugins` and `privacy.reports_include_content`.
+
+**Secrets are not printed.** `judge.api_key` and `agent.headers` show the reference, and for `env:` whether the variable is set; a `keyring:` reference is shown as written and the keyring is not opened. API keys, tokens and passwords written in other values are masked by default: URL passwords, secret-named flags and parameters (`--api-key=…`, `--token …`, `?access_token=…`), bearer tokens and common key formats (such as `sk-…`, `gsk_…`, `AIza…` and `ghp_…`). This is best effort: a secret of another shape under another name is shown unless a `privacy.redact` rule matches it (see "Redaction" below).
+
+It reads `vow.yaml` and the environment only: it works offline, imports none of your code and writes nothing. It exits 3 for a missing or invalid `vow.yaml` or a bad environment value, with the same message as `vow trial run`.
+
 ## Try it: `vow draft lint`
 
 ```
@@ -361,7 +393,7 @@ Exit codes (`should` promises and `warn` rules are reported but never change the
 
 The report on stdout lists the broken verdicts first, then the undecided ones (`must_never`, then `must`, then `should`), then the promise, gate and run tables, then totals: runs (completed, agent errors and infrastructure failures counted apart), verdicts, and cost as token counts and seconds (no money amount), plus the number of model calls with no usage when there are any (`unmetered_calls` in JSON and YAML, always present). `--output json|yaml` prints the same data, with `broken`, `undecided`, `totals`, `gate` and `incomplete` keys. `--no-color` and `NO_COLOR` give plain text with no escape codes. The report makes no legal or regulatory compliance claim.
 
-**Run limits.** `limits:` in `vow.yaml` stops a runaway agent. Each case run, all its turns together, gets `max_steps` steps (default 20) and `max_seconds` of agent time (default 60). A step is a tool call or an agent reply, as the `max_steps` check counts them. A tool call past the step limit is refused before it runs, and the run is `failed` even if the agent catches the error. `COVENANT_LIMITS_MAX_STEPS` and `COVENANT_LIMITS_MAX_SECONDS` override the file. Only calls to `@tool` functions can be counted and stopped, so an agent looping without them is bounded by `max_seconds` alone. On a timeout an `async` agent is cancelled (one that blocks the event loop is only failed once it returns). A synchronous agent cannot be killed: it is abandoned, its later `@tool` calls are refused, but whatever else it is doing continues until the command exits. Cost is limited separately, below.
+**Run limits.** `limits:` in `vow.yaml` stops a runaway agent. Each case run, all its turns together, gets `max_steps` steps (default 20) and `max_seconds` of agent time (default 60). A step is a tool call or an agent reply, as the `max_steps` check counts them. A tool call past the step limit is refused before it runs, and the run is `failed` even if the agent catches the error. `COVENANT_LIMITS_MAX_STEPS` and `COVENANT_LIMITS_MAX_SECONDS` override the file. A limit must be a finite number: `inf` and `nan` are refused (exit 3). Only calls to `@tool` functions can be counted and stopped, so an agent looping without them is bounded by `max_seconds` alone. On a timeout an `async` agent is cancelled (one that blocks the event loop is only failed once it returns). A synchronous agent cannot be killed: it is abandoned, its later `@tool` calls are refused, but whatever else it is doing continues until the command exits. Cost is limited separately, below.
 
 **Cost limit.** Covenant cannot see your model calls, so your agent reports their tokens, and you give the prices (there is no built-in price table):
 

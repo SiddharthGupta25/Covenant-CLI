@@ -16,9 +16,60 @@ from covenant.core.trace import MessageStep, ToolCallStep, Trace, TraceError
 from covenant.core.verdict import Verdict
 
 MASK = "[REDACTED]"
+# The password of `scheme://user:password@host`, greedy to the last `@`, so it may hold
+# `/`, `?` or `#`. Digits followed by a path are a port: `https://h:80/a@b`.
+_URL_PASSWORD = re.compile(r"(://[^/?#\s:@]*:)(?!\d*(?:[/?#\s]|$))\S*@")
+
+_SECRET_NAME = (
+    r"(?:api[-_]?key|secret[-_]?key|access[-_]?key|token|secret|password|passwd|pwd|authorization)"
+)
+# `--api-key=x`, `--api-key x`, `?token=x`, `"api_key": "x"` or `Authorization: Basic x`.
+# A bare colon needs a space after it, so a `module:function` target is left alone.
+# A secret reference is not a secret.
+_NAMED_SECRET = re.compile(
+    rf"""(?:{_SECRET_NAME}(?:\s*=|["']\s*:|:(?=\s)|\s)|[?&](?:key|sig|signature)=)"""
+    r"""\s*["']?(?!env:|keyring:)[^\s"'=:&]""",
+    re.IGNORECASE,
+)
+_SECRET_FLAG = re.compile(rf"--?[\w-]*{_SECRET_NAME}", re.IGNORECASE)
+_BEARER = re.compile(r"\bBearer\s+[A-Za-z0-9._~+/-]{8,}", re.IGNORECASE)
+# Well-known key formats, recognised wherever they appear.
+_KEY_FORMAT = re.compile(
+    r"\b(?:sk-[A-Za-z0-9_-]{16,}|gsk_[A-Za-z0-9]{16,}|AIza[A-Za-z0-9_-]{30,}"
+    r"|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}"
+    r"|xox[abprs]-[A-Za-z0-9-]{10,}|AKIA[A-Z0-9]{16})"
+)
 MIN_LITERAL_LENGTH = 4
 """Shorter field values are masked at their key only: masking them everywhere
 would blank out ordinary text."""
+
+
+def mask_secrets(value: Any) -> Any:
+    """A copy of plain data with what looks like a secret masked in its strings.
+
+    A URL password is masked in place. A string holding a value named like a
+    secret (`--api-key=x`, `?token=x`), a bearer token or a well-known key
+    format is masked whole, as is the list item after `--api-key`. It is best
+    effort: an unnamed secret of another shape is not found.
+    """
+    if isinstance(value, str):
+        text = _URL_PASSWORD.sub(lambda match: f"{match[1]}{MASK}@", value)
+        # Where a secret ends cannot be told reliably, so hide the whole string.
+        secrets = (_NAMED_SECRET, _BEARER, _KEY_FORMAT)
+        return MASK if any(pattern.search(text) for pattern in secrets) else text
+    if isinstance(value, Mapping):
+        return {key: mask_secrets(item) for key, item in value.items()}
+    if isinstance(value, list | tuple):
+        masked: list[Any] = []
+        after_flag = False
+        for item in value:
+            is_value = after_flag and isinstance(item, str)
+            # A secret may start with one dash; two dashes are the next flag.
+            is_value = is_value and not item.startswith(("--", "env:", "keyring:"))
+            masked.append(MASK if is_value else mask_secrets(item))
+            after_flag = isinstance(item, str) and _SECRET_FLAG.fullmatch(item) is not None
+        return masked
+    return value
 
 
 class Redactor:
