@@ -13,7 +13,7 @@ from covenant.core.charter_schema import Charter
 from covenant.core.fingerprint import Fingerprints, fingerprint
 from covenant.core.located_error import ConfigError
 from covenant.core.yaml_loader import LoadedYaml
-from covenant.services.trial_expand import load_rows
+from covenant.services.datasets import load_rows
 from covenant.services.trial_select import ProjectCase
 
 
@@ -44,7 +44,7 @@ def _case_fingerprint(case: ProjectCase, root: Path) -> str:
     rows = None
     if case.model.for_each is not None:
         try:
-            rows = load_rows(case, root)
+            rows = load_rows(case.source, case.model.for_each, root)
         except ConfigError:
             # A selected case with a bad dataset has already stopped the run; an
             # unselected one must not.

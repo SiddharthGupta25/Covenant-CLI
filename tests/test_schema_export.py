@@ -35,7 +35,16 @@ def _def(schema: dict[str, Any], name: str) -> dict[str, Any]:
 
 
 def test_file_types_cover_every_file_kind() -> None:
-    assert list(FILE_TYPES) == ["vow", "charter", "case", "gate", "trace", "verdicts", "pin"]
+    assert list(FILE_TYPES) == [
+        "vow",
+        "charter",
+        "case",
+        "gate",
+        "trace",
+        "verdicts",
+        "pin",
+        "dataset",
+    ]
 
 
 @pytest.mark.parametrize("name", list(FILE_TYPES))
@@ -110,6 +119,16 @@ def test_gate_schema_lists_every_parameter_for_completion() -> None:
     assert list(parameters["properties"]) == sorted(PARAMETERS)
     assert parameters["additionalProperties"] is False
     assert all(entry == {"$ref": "#/$defs/GateRule"} for entry in parameters["properties"].values())
+
+
+def test_dataset_schema_requires_non_empty_rows_of_scalar_values() -> None:
+    schema = _schema("dataset")
+    rows = schema["properties"]["rows"]
+
+    assert set(schema["required"]) == {"version", "rows"}
+    assert rows["minItems"] == 1
+    values = rows["items"]["additionalProperties"]["anyOf"]
+    assert {value["type"] for value in values} == {"string", "integer", "number", "boolean"}
 
 
 def test_write_schemas_writes_one_file_per_type_and_is_idempotent(tmp_path: Path) -> None:

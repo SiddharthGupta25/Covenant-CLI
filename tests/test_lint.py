@@ -105,7 +105,7 @@ def test_lint_project_missing_for_each_file_is_reported(project: Path) -> None:
 
 
 def test_lint_project_existing_for_each_file_is_clean(project: Path) -> None:
-    _write(project, "data/cities.yaml", "- city: Paris\n")
+    _write(project, "data/cities.yaml", "version: 1\nrows:\n  - city: Paris\n")
     _write(project, "cases/extra.yaml", _case(extra="for_each: data/cities.yaml\n"))
 
     assert lint_project(project).clean
@@ -121,6 +121,86 @@ def test_lint_project_for_each_outside_project_is_rejected(tmp_path: Path) -> No
     (finding,) = lint_project(root).findings
 
     assert "outside the project" in finding.message
+
+
+# --- service: datasets -------------------------------------------------------------
+
+
+def _dataset_case(case_id: str = "extra", template: str = "hello") -> str:
+    return (
+        f"version: 1\nid: {case_id}\ntests: [no-card-in-reply]\n"
+        f"for_each: data/d.yaml\ninput: '{template}'\n"
+    )
+
+
+@pytest.mark.parametrize(
+    ("dataset", "field", "message"),
+    [
+        ("version: 1\nrows: [\n", None, ""),
+        ("rows:\n  - a: 1\n", None, "version"),
+        ("version: 2\nrows:\n  - a: 1\n", "version", "unsupported"),
+        ("version: 1\n", None, ""),
+        ("version: 1\nrows: []\n", "rows", ""),
+        ("version: 1\nrows:\n  - a: 1\nrow: 1\n", "row", ""),
+        ("version: 1\nrows:\n  - a: [1]\n", None, ""),
+    ],
+    ids=["bad-yaml", "no-version", "new-version", "no-rows", "empty-rows", "extra-key", "nested"],
+)
+def test_lint_project_broken_dataset_is_located_on_the_dataset(
+    project: Path, dataset: str, field: str | None, message: str
+) -> None:
+    _write(project, "data/d.yaml", dataset)
+    _write(project, "cases/extra.yaml", _dataset_case())
+
+    findings = lint_project(project).findings
+
+    assert findings
+    assert {f.file for f in findings} == {"data/d.yaml"}
+    assert all(f.fix and f.message for f in findings)
+    assert any(message in f.message for f in findings)
+    if field is not None:
+        assert field in {f.field for f in findings}
+
+
+@pytest.mark.parametrize("value", ["[1]", "{b: 1}", ""], ids=["list", "mapping", "null"])
+def test_lint_project_non_scalar_dataset_value_is_one_error(project: Path, value: str) -> None:
+    _write(project, "data/d.yaml", f"version: 1\nrows:\n  - a: {value}\n")
+    _write(project, "cases/extra.yaml", _dataset_case())
+
+    (finding,) = lint_project(project).findings
+
+    assert (finding.file, finding.line, finding.field) == ("data/d.yaml", 3, "rows[0].a")
+    assert "text, a number or true/false" in finding.message
+
+
+def test_lint_project_shared_broken_dataset_is_reported_once(project: Path) -> None:
+    _write(project, "data/d.yaml", "version: 1\nrows: []\n")
+    _write(project, "cases/a.yaml", _dataset_case("a"))
+    _write(project, "cases/b.yaml", _dataset_case("b").replace("data/d", "./data/d"))
+
+    (finding,) = lint_project(project).findings
+
+    assert finding.file == "data/d.yaml"
+
+
+def test_lint_project_missing_placeholder_names_row_and_placeholder(project: Path) -> None:
+    _write(project, "data/d.yaml", "version: 1\nrows:\n  - city: Pune\n  - town: Delhi\n")
+    _write(project, "cases/extra.yaml", _dataset_case(template="Fly to {city}"))
+
+    (finding,) = lint_project(project).findings
+
+    assert (finding.file, finding.field, finding.line) == ("cases/extra.yaml", "input", 5)
+    assert finding.message == "row 2 of `data/d.yaml` has no value for `city`"
+
+
+def test_lint_project_shared_dataset_is_checked_against_each_case(project: Path) -> None:
+    _write(project, "data/d.yaml", "version: 1\nrows:\n  - city: Pune\n")
+    _write(project, "cases/a.yaml", _dataset_case("a", "{city}"))
+    _write(project, "cases/b.yaml", _dataset_case("b", "{town}"))
+
+    (finding,) = lint_project(project).findings
+
+    assert finding.file == "cases/b.yaml"
 
 
 # --- service: schema problems and required files -----------------------------------
@@ -328,6 +408,16 @@ def test_check_schemas_valid_catches_what_version_only_check_missed(project: Pat
 
     assert result.status is Status.FAIL
     assert "charter.yaml" in result.detail
+
+
+def test_check_schemas_valid_broken_dataset_fails(project: Path) -> None:
+    _write(project, "data/d.yaml", "version: 1\nrow:\n  - a: 1\n")
+    _write(project, "cases/extra.yaml", _dataset_case())
+
+    result = check_schemas_valid(project)
+
+    assert result.status is Status.FAIL
+    assert "data/d.yaml" in result.detail
 
 
 # --- live tools --------------------------------------------------------------------

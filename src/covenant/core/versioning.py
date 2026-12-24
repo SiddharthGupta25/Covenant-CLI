@@ -7,6 +7,8 @@ from collections.abc import Collection
 from covenant.core.located_error import ConfigError
 from covenant.core.yaml_loader import LoadedYaml
 
+SUPPORTED_VERSIONS = frozenset({1})
+"""Versions this release reads, the same for every file type."""
 VERSION_KEY = "version"
 _PATH = (VERSION_KEY,)
 
