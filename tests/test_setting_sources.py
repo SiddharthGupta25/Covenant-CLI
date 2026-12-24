@@ -103,3 +103,22 @@ def test_unknown_variables_lists_only_set_covenant_names_that_are_not_settings()
 )
 def test_closest_variable(name: str, expected: str | None) -> None:
     assert closest_variable(name) == expected
+
+
+@pytest.mark.parametrize("value", ["inf", "-inf", "nan", "Infinity", "1e999"])
+@pytest.mark.parametrize("key", ["MAX_SECONDS", "MAX_COST_USD"])
+def test_resolved_values_non_finite_variable_raises_config_error(key: str, value: str) -> None:
+    variable = f"COVENANT_LIMITS_{key}"
+
+    with pytest.raises(ConfigError, match=variable):
+        resolved_values(_config(), {variable: value})
+
+
+@pytest.mark.parametrize("value", [float("inf"), float("nan")])
+@pytest.mark.parametrize(
+    ("section", "key"),
+    [("limits", "max_seconds"), ("limits", "max_cost_usd"), ("judge", "max_cost_usd")],
+)
+def test_project_config_rejects_non_finite_limit(section: str, key: str, value: float) -> None:
+    with pytest.raises(ValueError, match=key):
+        _config(**{section: {key: value}})

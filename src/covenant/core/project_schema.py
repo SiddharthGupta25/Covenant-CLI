@@ -52,8 +52,8 @@ class Limits(CovenantModel):
     """Hard stops for one run."""
 
     max_steps: int = Field(default=20, gt=0)
-    max_seconds: float = Field(default=60.0, gt=0)
-    max_cost_usd: float = Field(default=2.00, ge=0)
+    max_seconds: float = Field(default=60.0, gt=0, allow_inf_nan=False)
+    max_cost_usd: float = Field(default=2.00, ge=0, allow_inf_nan=False)
     input_per_1k: float | None = Field(default=None, ge=0, allow_inf_nan=False)
     """USD per 1000 input tokens. There is no built-in price table."""
     output_per_1k: float | None = Field(default=None, ge=0, allow_inf_nan=False)
@@ -114,7 +114,7 @@ class JudgeConfig(CovenantModel):
     provider: str | None = None
     model: str | None = None
     api_key: SecretRef | None = None
-    max_cost_usd: float | None = Field(default=None, ge=0)
+    max_cost_usd: float | None = Field(default=None, ge=0, allow_inf_nan=False)
 
 
 VersionLabel = Annotated[str, StringConstraints(min_length=1)]
