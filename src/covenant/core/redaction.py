@@ -23,12 +23,12 @@ _SECRET_NAME = r"(?:api[-_]?key|secret[-_]?key|access[-_]?key|token|secret|passw
 # `--api-key=x`, `?token=x`, `API_KEY=x` or `X-Api-Key: x`. A colon needs a space after
 # it, so a `module:function` target is left alone. A secret reference is not a secret.
 _NAMED_SECRET = re.compile(
-    rf"((?:{_SECRET_NAME}(?:=|:\s+)|[?&](?:key|sig|signature)=))"
-    r"""(?!env:|keyring:)("[^"]*"|'[^']*'|[^\s&"',;]+)""",
+    rf"(?:{_SECRET_NAME}(?:=|:\s+)|[?&](?:key|sig|signature)=)"
+    r"""(?!["']?(?:env:|keyring:))[^\s&]""",
     re.IGNORECASE,
 )
 _SECRET_FLAG = re.compile(rf"--?[\w-]*{_SECRET_NAME}", re.IGNORECASE)
-_BEARER = re.compile(r"(\bBearer\s+)[A-Za-z0-9._~+/-]{8,}=*", re.IGNORECASE)
+_BEARER = re.compile(r"\bBearer\s+[A-Za-z0-9._~+/-]{8,}", re.IGNORECASE)
 # Well-known key formats, recognised wherever they appear.
 _KEY_FORMAT = re.compile(
     r"\b(?:sk-[A-Za-z0-9_-]{16,}|gsk_[A-Za-z0-9]{16,}|AIza[A-Za-z0-9_-]{30,}"
@@ -43,15 +43,16 @@ would blank out ordinary text."""
 def mask_secrets(value: Any) -> Any:
     """A copy of plain data with what looks like a secret masked in its strings.
 
-    Masks URL passwords, values named like a secret (`--api-key=x`, `?token=x`,
-    or the list item after `--api-key`), bearer tokens and well-known key
-    formats. It is best effort: an unnamed secret of another shape is not found.
+    A URL password is masked in place. A string holding a value named like a
+    secret (`--api-key=x`, `?token=x`), a bearer token or a well-known key
+    format is masked whole, as is the list item after `--api-key`. It is best
+    effort: an unnamed secret of another shape is not found.
     """
     if isinstance(value, str):
         text = _URL_PASSWORD.sub(lambda match: f"{match[1]}{MASK}@", value)
-        text = _NAMED_SECRET.sub(lambda match: f"{match[1]}{MASK}", text)
-        text = _BEARER.sub(lambda match: f"{match[1]}{MASK}", text)
-        return _KEY_FORMAT.sub(MASK, text)
+        # Where a secret ends cannot be told reliably, so hide the whole string.
+        secrets = (_NAMED_SECRET, _BEARER, _KEY_FORMAT)
+        return MASK if any(pattern.search(text) for pattern in secrets) else text
     if isinstance(value, Mapping):
         return {key: mask_secrets(item) for key, item in value.items()}
     if isinstance(value, list | tuple):

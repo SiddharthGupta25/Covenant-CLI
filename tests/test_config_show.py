@@ -193,3 +193,17 @@ def test_show_config_masks_api_key_without_redaction_rules(tmp_path: Path) -> No
 
     assert FAKE not in str(rows)
     assert rows["judge.model"] == (MASK, "env COVENANT_JUDGE_MODEL")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        f"password=abc,{FAKE}",
+        f"password=abc;{FAKE}",
+        f'--token="abc" {FAKE}',
+        f"--api-key=abc&{FAKE}",
+        f"sk-{FAKE}!{FAKE}",
+    ],
+)
+def test_mask_secrets_never_leaves_part_of_a_secret(text: str) -> None:
+    assert mask_secrets(text) == MASK
