@@ -8,6 +8,7 @@ import sys
 import typer
 
 from covenant import __version__
+from covenant.cli.config_cmd import register as register_config
 from covenant.cli.diff_cmd import register as register_diff
 from covenant.cli.doctor_cmd import register as register_doctor
 from covenant.cli.draft_cmd import register as register_lint
@@ -32,6 +33,7 @@ GROUPS: dict[str, str] = {
     "stamp": "Stamp: record signed results.",
     "watch": "Watch: monitor an agent over time.",
     "mend": "Mend: fix broken promises.",
+    "config": "Config: inspect the resolved settings.",
 }
 
 app = typer.Typer(
@@ -86,6 +88,8 @@ def _make_group(name: str, help_text: str) -> typer.Typer:
 
 for _name, _help in GROUPS.items():
     _group = _make_group(_name, _help)
+    if _name == "config":
+        register_config(_group)
     if _name == "draft":
         register_lint(_group)
     if _name == "pin":

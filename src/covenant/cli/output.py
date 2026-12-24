@@ -10,6 +10,7 @@ from enum import StrEnum
 from itertools import chain
 from typing import Any, Literal
 
+from rich.cells import cell_len
 from rich.console import Console
 from rich.table import Table
 from rich.text import Text
@@ -170,12 +171,35 @@ class Printer:
         Markup is not interpreted, control characters other than newlines are
         shown escaped, and so is anything the console cannot encode.
         """
-        safe = printable(content)
-        encoding = self._out.encoding
-        safe = safe.encode(encoding, "backslashreplace").decode(encoding)
+        safe = self._safe(content)
         margin = " " * indent
         text = Text("\n".join(margin + part for part in safe.split("\n")), style=style)
         self._out.print(text, soft_wrap=True)  # never break a command mid-line
+
+    def _safe(self, content: str) -> str:
+        """`content` with control characters and what the console cannot encode escaped."""
+        encoding = self._out.encoding
+        return printable(content).encode(encoding, "backslashreplace").decode(encoding)
+
+    def table(self, rows: list[dict[str, Any]], columns: dict[str, str]) -> None:
+        """Emit rows of untrusted data: JSON/YAML as a list, table under column titles.
+
+        `columns` maps a row key to its title. In the table a value that is not
+        text is written as JSON (`false`, `null`, `[]`), one row per line: a
+        name is never split, so it stays copyable on a narrow terminal.
+        """
+        if self._structured(rows):
+            return
+        cells = [list(columns.values())]
+        for row in rows:
+            values = (row[key] for key in columns)
+            texts = (v if isinstance(v, str) else json.dumps(v, default=str) for v in values)
+            cells.append([self._safe(text).replace("\n", "\\n") for text in texts])
+        widths = [max(map(cell_len, column)) for column in zip(*cells, strict=True)]
+        for index, line in enumerate(cells):
+            padded = (t + " " * (w - cell_len(t)) for t, w in zip(line, widths, strict=True))
+            style = "bold" if index == 0 else ""
+            self._out.print(Text("   ".join(padded).rstrip(), style=style), soft_wrap=True)
 
     def findings(self, rows: list[dict[str, str | int | None]]) -> None:
         """Emit located problems: JSON/YAML as a list (`[]` when clean), table as text blocks.
