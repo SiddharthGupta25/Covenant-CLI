@@ -1,5 +1,6 @@
 """Read a `for_each` dataset and check it against its case (VL-18).
 
+A path ending in `.csv` (any letter case) is CSV; any other path is YAML.
 Shared by `vow draft lint` and `vow trial run`, so both report the same
 problems. Depends on `core` only, which keeps lint free of import cycles.
 Reads files only.
@@ -16,6 +17,7 @@ from covenant.core.located_error import ConfigError, LocatedError
 from covenant.core.validation import validate_model
 from covenant.core.versioning import SUPPORTED_VERSIONS
 from covenant.core.yaml_loader import LoadedYaml, load_yaml_file
+from covenant.services.csv_rows import load_csv_rows
 
 _PLACEHOLDER = re.compile(r"\{(\w+)\}")
 
@@ -43,7 +45,10 @@ def load_rows(case: LoadedYaml, reference: str, root: Path) -> list[dict[str, Sc
     error = reference_error(case, reference, root)
     if error is not None:
         raise ConfigError([error])
-    source = load_yaml_file((root / reference).resolve(), reference)
+    target = (root / reference).resolve()
+    if reference.lower().endswith(".csv"):
+        return load_csv_rows(target, reference)
+    source = load_yaml_file(target, reference)
     return validate_model(source, Dataset, SUPPORTED_VERSIONS).rows
 
 

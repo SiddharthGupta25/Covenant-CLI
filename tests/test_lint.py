@@ -12,10 +12,13 @@ import pytest
 
 from covenant.cli import app as app_module
 from covenant.core.exit_codes import ExitCode
+from covenant.core.located_error import ConfigError
 from covenant.services.doctor import Status
 from covenant.services.doctor_checks import check_schemas_valid
 from covenant.services.init_writer import init_project
 from covenant.services.lint import lint_project
+from covenant.services.trial_expand import expand_case
+from covenant.services.trial_select import load_cases
 
 
 @pytest.fixture
@@ -702,3 +705,36 @@ def test_invalid_redaction_pattern_exits_usage_error_before_anything_runs(
     assert code == int(ExitCode.USAGE_ERROR)
     assert "regular expression" in " ".join((captured.out + captured.err).split())
     assert not (project / ".covenant" / "runs").exists()
+
+
+@pytest.mark.parametrize(
+    ("dataset", "file", "message"),
+    [
+        ("", "data/d.csv", "file is empty"),
+        ("city\n", "data/d.csv", "no data rows"),
+        ("city,city\nPune,Delhi\n", "data/d.csv", "duplicate column name"),
+        ("city\nPune,Delhi\n", "data/d.csv", "2 values"),
+        ("town\nPune\n", "cases/extra.yaml", "row 1 of `data/d.csv` has no value for `city`"),
+    ],
+)
+def test_lint_project_csv_dataset_reports_what_trial_run_reports(
+    project: Path, dataset: str, file: str, message: str
+) -> None:
+    _write(project, "data/d.csv", dataset)
+    _write(project, "cases/extra.yaml", _dataset_case(template="{city}").replace(".yaml", ".csv"))
+    case = next(c for c in load_cases(project) if c.model.id == "extra")
+
+    (finding,) = lint_project(project).findings
+    with pytest.raises(ConfigError) as caught:
+        expand_case(case, project)
+
+    assert finding.file == file
+    assert message in finding.message
+    assert caught.value.errors == (finding,)
+
+
+def test_lint_project_valid_csv_dataset_is_clean(project: Path) -> None:
+    _write(project, "data/d.csv", "city\nPune\n")
+    _write(project, "cases/extra.yaml", _dataset_case(template="{city}").replace(".yaml", ".csv"))
+
+    assert lint_project(project).clean
