@@ -16,9 +16,22 @@ from covenant.core.trace import MessageStep, ToolCallStep, Trace, TraceError
 from covenant.core.verdict import Verdict
 
 MASK = "[REDACTED]"
+# The password of `scheme://user:password@host`, greedy to the last `@` before the path.
+_URL_PASSWORD = re.compile(r"(://[^/?#\s:@]*:)[^/?#\s]*@")
 MIN_LITERAL_LENGTH = 4
 """Shorter field values are masked at their key only: masking them everywhere
 would blank out ordinary text."""
+
+
+def mask_url_passwords(value: Any) -> Any:
+    """A copy of plain data with the password of every URL in its strings masked."""
+    if isinstance(value, str):
+        return _URL_PASSWORD.sub(lambda match: f"{match[1]}{MASK}@", value)
+    if isinstance(value, Mapping):
+        return {key: mask_url_passwords(item) for key, item in value.items()}
+    if isinstance(value, list | tuple):
+        return [mask_url_passwords(item) for item in value]
+    return value
 
 
 class Redactor:
