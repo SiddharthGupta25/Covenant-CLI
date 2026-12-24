@@ -3,6 +3,8 @@ name = "covenance-cli"
 version = "0.1.0.dev0"
 description = "Test the vows your agents make."
 readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
 requires-python = ">=3.11"
 dependencies = [
     "typer>=0.12",
