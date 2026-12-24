@@ -9,7 +9,7 @@ import pytest
 
 from covenant.core.exit_codes import UsageError
 from covenant.core.located_error import ConfigError
-from covenant.core.redaction import MASK, mask_url_passwords
+from covenant.core.redaction import MASK, mask_secrets
 from covenant.services.config_show import show_config
 
 SECRET = "sk-very-secret-value"
@@ -96,8 +96,8 @@ def test_show_config_masks_url_password_in_command_target(tmp_path: Path) -> Non
         ("app:run", "app:run"),
     ],
 )
-def test_mask_url_passwords(url: str, expected: str) -> None:
-    assert mask_url_passwords(url) == expected
+def test_mask_secrets(url: str, expected: str) -> None:
+    assert mask_secrets(url) == expected
 
 
 def test_show_config_imports_no_project_code_and_writes_nothing(tmp_path: Path) -> None:
@@ -127,3 +127,69 @@ def test_show_config_invalid_file_raises_located_error(tmp_path: Path) -> None:
 
     assert "vow.yaml" in str(caught.value)
     assert SECRET not in str(caught.value)
+
+
+FAKE = "abcdefghij0123456789"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        f"--api-key={FAKE}",
+        f"--apikey='{FAKE}'",
+        f"OPENAI_API_KEY={FAKE}",
+        f"--client-secret={FAKE}",
+        f"https://h.test/x?access_token={FAKE}&a=1",
+        f"https://h.test/x?a=1&key={FAKE}",
+        f"X-Api-Key: {FAKE}",
+        f"Authorization: Bearer {FAKE}",
+        f"sk-proj-{FAKE}",
+        f"gsk_{FAKE}",
+        f"AIza{FAKE}{FAKE}",
+        f"ghp_{FAKE}",
+    ],
+)
+def test_mask_secrets_hides_keys(text: str) -> None:
+    masked = mask_secrets(text)
+
+    assert FAKE not in masked
+    assert MASK in masked
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "app.secret:run",
+        "my_token:run",
+        "--max-tokens=500",
+        "--token=env:MY_TOKEN",
+        "task-abcdefghij0123456789",
+        "openai/gpt-oss-120b",
+        "https://h.test/x?monkey=banana",
+    ],
+)
+def test_mask_secrets_leaves_ordinary_text(text: str) -> None:
+    assert mask_secrets(text) == text
+
+
+def test_mask_secrets_hides_the_item_after_a_secret_flag() -> None:
+    args = ["node", "--api-key", FAKE, "--token", "--fast", "--password", "env:PW"]
+
+    assert mask_secrets(args) == [
+        "node",
+        "--api-key",
+        MASK,
+        "--token",
+        "--fast",
+        "--password",
+        "env:PW",
+    ]
+
+
+def test_show_config_masks_api_key_without_redaction_rules(tmp_path: Path) -> None:
+    _project(tmp_path, f"agent: {{adapter: command, target: [node, --api-key, {FAKE}]}}\n")
+
+    rows = _rows(tmp_path, {"COVENANT_JUDGE_MODEL": f"sk-{FAKE}"})
+
+    assert FAKE not in str(rows)
+    assert rows["judge.model"] == (MASK, "env COVENANT_JUDGE_MODEL")

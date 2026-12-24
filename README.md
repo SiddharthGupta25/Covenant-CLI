@@ -183,7 +183,7 @@ judge.api_key        env:OPENAI_API_KEY (set)   vow.yaml
 
 (Only some rows are shown here.) `-o json` and `-o yaml` give the same rows as `{setting, value, source}`. Each tool, header and project check gets its own row.
 
-**Secrets are not printed.** `judge.api_key` and `agent.headers` show the reference, and for `env:` whether the variable is set; a `keyring:` reference is shown as written and the keyring is not opened. Other values have URL passwords masked and go through `privacy.redact`, which is best effort (see "Redaction" below), so do not rely on it for a secret written somewhere else, such as a command-line argument in `agent.target`.
+**Secrets are not printed.** `judge.api_key` and `agent.headers` show the reference, and for `env:` whether the variable is set; a `keyring:` reference is shown as written and the keyring is not opened. API keys, tokens and passwords written in other values are masked by default: URL passwords, secret-named flags and parameters (`--api-key=…`, `--token …`, `?access_token=…`), bearer tokens and common key formats (such as `sk-…`, `gsk_…`, `AIza…` and `ghp_…`). This is best effort: a secret of another shape under another name is shown unless a `privacy.redact` rule matches it (see "Redaction" below).
 
 It reads `vow.yaml` and the environment only: it works offline, imports none of your code and writes nothing. It exits 3 for a missing or invalid `vow.yaml` or a bad environment value, with the same message as `vow trial run`.
 

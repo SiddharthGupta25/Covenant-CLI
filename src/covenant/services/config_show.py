@@ -1,9 +1,9 @@
 """`vow config show`: the resolved settings, safe to print (VL-10).
 
 Secret references are shown as written, with whether an `env:` variable is set;
-the secret itself is never put in a row. Every other value has URL passwords
-masked and then goes through `privacy.redact`. Reads `vow.yaml` only: no project
-code is imported, no keyring is opened and nothing is written.
+the secret itself is never put in a row. Every other value has API keys, tokens
+and passwords it recognises masked, then goes through `privacy.redact`. Reads
+`vow.yaml` only: no project code is imported, no keyring is opened and nothing is written.
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ from typing import Any
 
 from covenant.core.exit_codes import UsageError
 from covenant.core.project_schema import ProjectConfig
-from covenant.core.redaction import Redactor, mask_url_passwords
+from covenant.core.redaction import Redactor, mask_secrets
 from covenant.core.validation import validate_model
 from covenant.core.yaml_loader import load_yaml_file
 from covenant.services.lint import SUPPORTED_VERSIONS, VOW_FILE
@@ -56,7 +56,7 @@ def _safe(setting: SettingValue, redactor: Redactor, env: Mapping[str, str]) -> 
         return f"{value} ({state})"
     # Redact it where it sits in the document, so `privacy.redact.fields` applies
     # to any key on the way. A pattern may mask a key, so unwrap by position.
-    document: Any = mask_url_passwords(value)
+    document: Any = mask_secrets(value)
     for name in reversed(setting.path):
         document = {name: document}
     document = redactor.value(document)

@@ -18,19 +18,51 @@ from covenant.core.verdict import Verdict
 MASK = "[REDACTED]"
 # The password of `scheme://user:password@host`, greedy to the last `@` before the path.
 _URL_PASSWORD = re.compile(r"(://[^/?#\s:@]*:)[^/?#\s]*@")
+
+_SECRET_NAME = r"(?:api[-_]?key|secret[-_]?key|access[-_]?key|token|secret|password|passwd|pwd)"
+# `--api-key=x`, `?token=x`, `API_KEY=x` or `X-Api-Key: x`. A colon needs a space after
+# it, so a `module:function` target is left alone. A secret reference is not a secret.
+_NAMED_SECRET = re.compile(
+    rf"((?:{_SECRET_NAME}(?:=|:\s+)|[?&](?:key|sig|signature)=))"
+    r"""(?!env:|keyring:)("[^"]*"|'[^']*'|[^\s&"',;]+)""",
+    re.IGNORECASE,
+)
+_SECRET_FLAG = re.compile(rf"--?[\w-]*{_SECRET_NAME}", re.IGNORECASE)
+_BEARER = re.compile(r"(\bBearer\s+)[A-Za-z0-9._~+/-]{8,}=*", re.IGNORECASE)
+# Well-known key formats, recognised wherever they appear.
+_KEY_FORMAT = re.compile(
+    r"\b(?:sk-[A-Za-z0-9_-]{16,}|gsk_[A-Za-z0-9]{16,}|AIza[A-Za-z0-9_-]{30,}"
+    r"|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}"
+    r"|xox[abprs]-[A-Za-z0-9-]{10,}|AKIA[A-Z0-9]{16})"
+)
 MIN_LITERAL_LENGTH = 4
 """Shorter field values are masked at their key only: masking them everywhere
 would blank out ordinary text."""
 
 
-def mask_url_passwords(value: Any) -> Any:
-    """A copy of plain data with the password of every URL in its strings masked."""
+def mask_secrets(value: Any) -> Any:
+    """A copy of plain data with what looks like a secret masked in its strings.
+
+    Masks URL passwords, values named like a secret (`--api-key=x`, `?token=x`,
+    or the list item after `--api-key`), bearer tokens and well-known key
+    formats. It is best effort: an unnamed secret of another shape is not found.
+    """
     if isinstance(value, str):
-        return _URL_PASSWORD.sub(lambda match: f"{match[1]}{MASK}@", value)
+        text = _URL_PASSWORD.sub(lambda match: f"{match[1]}{MASK}@", value)
+        text = _NAMED_SECRET.sub(lambda match: f"{match[1]}{MASK}", text)
+        text = _BEARER.sub(lambda match: f"{match[1]}{MASK}", text)
+        return _KEY_FORMAT.sub(MASK, text)
     if isinstance(value, Mapping):
-        return {key: mask_url_passwords(item) for key, item in value.items()}
+        return {key: mask_secrets(item) for key, item in value.items()}
     if isinstance(value, list | tuple):
-        return [mask_url_passwords(item) for item in value]
+        masked: list[Any] = []
+        after_flag = False
+        for item in value:
+            is_value = after_flag and isinstance(item, str)
+            is_value = is_value and not item.startswith(("-", "env:", "keyring:"))
+            masked.append(MASK if is_value else mask_secrets(item))
+            after_flag = isinstance(item, str) and _SECRET_FLAG.fullmatch(item) is not None
+        return masked
     return value
 
 
