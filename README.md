@@ -163,7 +163,7 @@ Each check is `pass`, `warn` or `fail`, with a fix for anything that isn't a pas
 vow config show [PATH]
 ```
 
-Lists every setting of `vow.yaml` as a run would resolve it, and where each value came from: `default`, `vow.yaml` or `env COVENANT_...`. A value written in `vow.yaml` is reported as `vow.yaml` even when it equals the default, and a blank variable is ignored.
+Lists every setting of `vow.yaml` as a run would resolve it, and where each value came from: `default`, `vow.yaml` or `env COVENANT_...`. A value written in `vow.yaml` is reported as `vow.yaml` even when it equals the default, and a blank variable is ignored. A `COVENANT_*` variable that names no setting, such as a misspelled `COVENANT_LIMIT_MAX_STEPS`, is warned about on stderr.
 
 ```bash
 COVENANT_LIMITS_MAX_SECONDS=30 vow config show my-agent             # bash, zsh

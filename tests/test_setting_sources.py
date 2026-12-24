@@ -8,7 +8,12 @@ import pytest
 
 from covenant.core.located_error import ConfigError
 from covenant.core.project_schema import ProjectConfig
-from covenant.services.settings import SettingValue, resolved_values
+from covenant.services.settings import (
+    SettingValue,
+    closest_variable,
+    resolved_values,
+    unknown_variables,
+)
 
 
 def _config(**extra: Any) -> ProjectConfig:
@@ -79,3 +84,22 @@ def test_resolved_values_lists_every_setting_once() -> None:
 def test_resolved_values_bad_variable_raises_config_error() -> None:
     with pytest.raises(ConfigError, match="COVENANT_LIMITS_MAX_STEPS"):
         resolved_values(_config(), {"COVENANT_LIMITS_MAX_STEPS": "many"})
+
+
+def test_unknown_variables_lists_only_set_covenant_names_that_are_not_settings() -> None:
+    env = {
+        "COVENANT_LIMIT_MAX_STEPS": "5",
+        "COVENANT_LIMITS_MAX_STEPS": "5",
+        "COVENANT_BLANK": " ",
+        "PATH": "x",
+    }
+
+    assert unknown_variables(env) == ["COVENANT_LIMIT_MAX_STEPS"]
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [("COVENANT_LIMIT_MAX_STEPS", "COVENANT_LIMITS_MAX_STEPS"), ("COVENANT_HOME", None)],
+)
+def test_closest_variable(name: str, expected: str | None) -> None:
+    assert closest_variable(name) == expected

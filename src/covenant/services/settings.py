@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
+from difflib import get_close_matches
 from typing import Any
 
 from pydantic import BaseModel, ValidationError
@@ -52,6 +53,22 @@ _RANGE_FIX = "Use a value within the documented range for this setting."
 def env_var_name(key: str) -> str:
     """The environment variable for a setting, e.g. `COVENANT_RUN_REPEAT`."""
     return ENV_PREFIX + key.replace(".", "_").upper()
+
+
+def unknown_variables(env: Mapping[str, str]) -> list[str]:
+    """Set `COVENANT_*` variables that name no setting, so they change nothing."""
+    known = {env_var_name(key) for key in SETTINGS}
+    return sorted(
+        name
+        for name, value in env.items()
+        if name.startswith(ENV_PREFIX) and name not in known and value.strip()
+    )
+
+
+def closest_variable(name: str) -> str | None:
+    """The setting variable `name` was probably meant to be, if one is close."""
+    known = [env_var_name(key) for key in SETTINGS]
+    return next(iter(get_close_matches(name, known, n=1, cutoff=0.8)), None)
 
 
 def _coerce(text: str, kind: type) -> Any:

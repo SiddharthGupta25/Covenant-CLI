@@ -12,6 +12,7 @@ from covenant.cli.help import VowCommand
 from covenant.cli.options import NoColorOpt, OutputOpt, QuietOpt, VerboseOpt, apply_shared
 from covenant.core.exit_codes import UsageError
 from covenant.services.config_show import show_config
+from covenant.services.settings import closest_variable, unknown_variables
 
 PathArg = Annotated[Path, typer.Argument(help="Project directory. Defaults to the current one.")]
 
@@ -29,14 +30,20 @@ def show_command(
     """Show every setting and where its value came from, with secrets masked.
 
     The source is `default`, `vow.yaml` or `env COVENANT_...`. A setting that no
-    command reads is noted `not used yet`. Reads vow.yaml
+    command reads is noted `not used yet`. A `COVENANT_*` variable that names no
+    setting is warned about on stderr. Reads vow.yaml
     only; no project code is imported and nothing is written.
     Exit 0: shown. 3: no vow.yaml, or an invalid file or environment value.
     """
     printer = apply_shared(ctx, output, quiet, verbose, no_color)
     if not path.is_dir():
         raise UsageError(f"{path} is not a directory")
-    printer.table(show_config(path, os.environ), _COLUMNS)
+    rows = show_config(path, os.environ)
+    for name in unknown_variables(os.environ):
+        meant = closest_variable(name)
+        hint = "" if meant is None else f" Did you mean {meant}?"
+        printer.warning(f"{name} is not a setting, so it has no effect.{hint}")
+    printer.table(rows, _COLUMNS)
 
 
 def register(group: typer.Typer) -> None:
