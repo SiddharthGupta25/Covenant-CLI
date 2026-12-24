@@ -15,7 +15,7 @@ from covenant.services.config_show import show_config
 
 PathArg = Annotated[Path, typer.Argument(help="Project directory. Defaults to the current one.")]
 
-_COLUMNS = {"setting": "Setting", "value": "Value", "source": "Source"}
+_COLUMNS = {"setting": "Setting", "value": "Value", "source": "Source", "note": "Note"}
 
 
 def show_command(
@@ -28,7 +28,8 @@ def show_command(
 ) -> None:
     """Show every setting and where its value came from, with secrets masked.
 
-    The source is `default`, `vow.yaml` or `env COVENANT_...`. Reads vow.yaml
+    The source is `default`, `vow.yaml` or `env COVENANT_...`. A setting that no
+    command reads is noted `not used yet`. Reads vow.yaml
     only; no project code is imported and nothing is written.
     Exit 0: shown. 3: no vow.yaml, or an invalid file or environment value.
     """

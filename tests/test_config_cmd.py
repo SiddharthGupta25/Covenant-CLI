@@ -35,11 +35,11 @@ def test_config_show_table_lists_values_and_sources(
     out = capsys.readouterr().out
     lines = {line.split()[0]: line.split()[1:] for line in out.splitlines() if line.strip()}
     assert code == 0
-    assert lines["Setting"] == ["Value", "Source"]
+    assert lines["Setting"] == ["Value", "Source", "Note"]
     assert lines["limits.max_steps"] == ["10", "vow.yaml"]
     assert lines["limits.max_seconds"] == ["30.0", "env", "COVENANT_LIMITS_MAX_SECONDS"]
-    assert lines["judge.enabled"] == ["false", "default"]
-    assert lines["judge.api_key"] == ["env:MY_KEY", "(set)", "vow.yaml"]
+    assert lines["judge.enabled"] == ["false", "default", "not", "used", "yet"]
+    assert lines["judge.api_key"] == ["env:MY_KEY", "(set)", "vow.yaml", "not", "used", "yet"]
     assert "\x1b" not in out
 
 
@@ -52,7 +52,7 @@ def test_config_show_machine_output_has_rows_and_no_secret(
     captured = capsys.readouterr()
     rows = json.loads(captured.out) if fmt == "json" else YAML(typ="safe").load(captured.out)
     assert code == 0
-    assert {"setting": "limits.max_steps", "value": 10, "source": "vow.yaml"} in rows
+    assert {"setting": "limits.max_steps", "value": 10, "source": "vow.yaml", "note": ""} in rows
     assert SECRET not in captured.out + captured.err
 
 

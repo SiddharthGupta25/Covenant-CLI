@@ -174,14 +174,16 @@ $env:COVENANT_LIMITS_MAX_SECONDS = "30"; vow config show my-agent   # PowerShell
 ```
 
 ```
-Setting              Value                      Source
+Setting              Value                      Source                               Note
 limits.max_steps     10                         vow.yaml
 limits.max_seconds   30.0                       env COVENANT_LIMITS_MAX_SECONDS
 limits.max_cost_usd  2.0                        default
-judge.api_key        env:OPENAI_API_KEY (set)   vow.yaml
+judge.api_key        env:OPENAI_API_KEY (set)   vow.yaml                             not used yet
 ```
 
-(Only some rows are shown here.) `-o json` and `-o yaml` give the same rows as `{setting, value, source}`. Each tool, header and project check gets its own row.
+(Only some rows are shown here.) `-o json` and `-o yaml` give the same rows as `{setting, value, source, note}`. Each tool, header and project check gets its own row.
+
+Some settings are accepted but have no effect yet, and are noted `not used yet`: `run.repeat`, `run.concurrency`, `judge.*`, `plugins` and `privacy.reports_include_content`.
 
 **Secrets are not printed.** `judge.api_key` and `agent.headers` show the reference, and for `env:` whether the variable is set; a `keyring:` reference is shown as written and the keyring is not opened. API keys, tokens and passwords written in other values are masked by default: URL passwords, secret-named flags and parameters (`--api-key=…`, `--token …`, `?access_token=…`), bearer tokens and common key formats (such as `sk-…`, `gsk_…`, `AIza…` and `ghp_…`). This is best effort: a secret of another shape under another name is shown unless a `privacy.redact` rule matches it (see "Redaction" below).
 

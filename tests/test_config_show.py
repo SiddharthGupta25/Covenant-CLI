@@ -250,3 +250,22 @@ def test_mask_secrets_url_password_with_delimiters(password: str) -> None:
     masked = mask_secrets(f"postgres://u:{password}@h.test/db")
 
     assert masked == f"postgres://u:{MASK}@h.test/db"
+
+
+def test_show_config_notes_only_the_settings_nothing_reads(tmp_path: Path) -> None:
+    _project(tmp_path, PYTHON_AGENT + "run: {repeat: 5}\n")
+
+    notes = {row["setting"]: row["note"] for row in show_config(tmp_path, {})}
+
+    assert {setting for setting, note in notes.items() if note} == {
+        "run.repeat",
+        "run.concurrency",
+        "judge.enabled",
+        "judge.provider",
+        "judge.model",
+        "judge.api_key",
+        "judge.max_cost_usd",
+        "plugins",
+        "privacy.reports_include_content",
+    }
+    assert notes["run.repeat"] == "not used yet"

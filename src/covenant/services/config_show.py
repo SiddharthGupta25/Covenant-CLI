@@ -21,10 +21,15 @@ from covenant.services.lint import SUPPORTED_VERSIONS, VOW_FILE
 from covenant.services.settings import SettingValue, resolved_values
 
 _ENV_REF = "env:"
+NOT_USED = "not used yet"
+# Accepted in `vow.yaml` but read by no command. Remove an entry when one reads it.
+_UNUSED = (("run",), ("judge",), ("plugins",), ("privacy", "reports_include_content"))
 
 
 def show_config(project_dir: Path, env: Mapping[str, str]) -> list[dict[str, Any]]:
-    """One `{setting, value, source}` row per setting, in `vow.yaml` schema order.
+    """One `{setting, value, source, note}` row per setting, in `vow.yaml` schema order.
+
+    `note` is `not used yet` for a setting that has no effect, else empty.
 
     Raises `UsageError` (exit 3) without a `vow.yaml`, and `ConfigError`
     (exit 3) for an invalid file or environment value.
@@ -37,9 +42,18 @@ def show_config(project_dir: Path, env: Mapping[str, str]) -> list[dict[str, Any
     rules = config.privacy.redact
     redactor = Redactor(rules.fields, rules.patterns)
     return [
-        {"setting": value.key, "value": _safe(value, redactor, env), "source": value.source}
+        {
+            "setting": value.key,
+            "value": _safe(value, redactor, env),
+            "source": value.source,
+            "note": NOT_USED if _is_unused(value.path) else "",
+        }
         for value in values
     ]
+
+
+def _is_unused(path: tuple[str, ...]) -> bool:
+    return any(path[: len(prefix)] == prefix for prefix in _UNUSED)
 
 
 def _is_secret_ref(path: tuple[str, ...]) -> bool:
