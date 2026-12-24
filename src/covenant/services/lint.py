@@ -1,8 +1,9 @@
 """Lint a project: validate every YAML file, then check references across files (VL-07, VL-22).
 
 Reads files only. It makes no network calls and, unless `load_checks` is asked
-for, never imports or runs project code: YAML is loaded by the safe loader and
-`for_each` files are only checked for existence.
+for, never imports or runs project code: YAML is loaded by the safe loader.
+`for_each` datasets are validated and checked against the placeholders of each
+case that uses them.
 """
 
 from __future__ import annotations
@@ -18,11 +19,13 @@ from pydantic import BaseModel
 from covenant.core.case_schema import LIVE, Case
 from covenant.core.charter_schema import Charter
 from covenant.core.checks.registry import CheckRegistry
+from covenant.core.dataset_schema import Scalar
 from covenant.core.gate_eval import nothing_to_measure
 from covenant.core.gate_schema import Gate
 from covenant.core.located_error import ConfigError, LocatedError
 from covenant.core.project_schema import ProjectConfig
 from covenant.core.validation import validate_model
+from covenant.core.versioning import SUPPORTED_VERSIONS as SUPPORTED_VERSIONS
 from covenant.core.yaml_loader import LoadedYaml, load_yaml_file
 from covenant.services.check_files import (
     SCHEMA_FILE_KEY,
@@ -31,9 +34,9 @@ from covenant.services.check_files import (
     schema_file_reference,
 )
 from covenant.services.check_plugins import load_registry
+from covenant.services.datasets import load_rows, missing_value_errors, reference_error
 from covenant.services.project_checks import add_project_checks, param_errors
 
-SUPPORTED_VERSIONS = frozenset({1})
 VOW_FILE = "vow.yaml"
 CHARTER_FILE = "charter.yaml"
 GATE_FILE = "gate.yaml"
@@ -213,29 +216,33 @@ def _unknown_check(
     )
 
 
-def _missing_file(case: Loaded[Case], root: Path) -> list[LocatedError]:
-    reference = case.model.for_each
-    if reference is None:
-        return []
-    path = ("for_each",)
-    target = (root / reference).resolve()
-    if not target.is_relative_to(root.resolve()):
-        return [
-            case.source.error(
-                path,
-                f"`{reference}` points outside the project",
-                "Keep data files inside the project directory.",
-            )
-        ]
-    if not target.is_file():
-        return [
-            case.source.error(
-                path,
-                f"file `{reference}` not found",
-                f"Create `{reference}` or fix the path (it is relative to the project directory).",
-            )
-        ]
-    return []
+class _Datasets:
+    """Check each case's `for_each` dataset, reading every file only once."""
+
+    def __init__(self, root: Path) -> None:
+        self._root = root
+        self._rows: dict[Path, list[dict[str, Scalar]] | None] = {}
+
+    def check(self, case: Loaded[Case]) -> list[LocatedError]:
+        """Problems with the dataset `case` uses; a broken file is reported the first time only."""
+        reference = case.model.for_each
+        if reference is None:
+            return []
+        error = reference_error(case.source, reference, self._root)
+        if error is not None:
+            return [error]
+        target = (self._root / reference).resolve()
+        if target not in self._rows:
+            try:
+                self._rows[target] = load_rows(case.source, reference, self._root)
+            except ConfigError as exc:
+                self._rows[target] = None
+                return list(exc.errors)
+        rows = self._rows[target]
+        if rows is None:
+            return []
+        template = case.model.input or ""  # the schema guarantees `input` with `for_each`
+        return missing_value_errors(case.source, reference, template, rows)
 
 
 def _empty_gate_rules(gate: Loaded[Gate], charter: Loaded[Charter]) -> list[LocatedError]:
@@ -313,6 +320,7 @@ def lint_project(
         problems.extend(_bad_checks(charter, root, known_checks, unjudged))
     promise_ids = {p.id for p in charter.model.promises} if charter else None
     tools = set(project.model.tools) if project else None
+    datasets = _Datasets(root)
     for name in _case_files(root):
         case = _load(root, name, Case, problems)
         if case is None:
@@ -323,7 +331,7 @@ def lint_project(
             problems.extend(_unknown_tools(case, tools))
         if project is not None:
             warnings.extend(_live_state_changing(case, project.model))
-        problems.extend(_missing_file(case, root))
+        problems.extend(datasets.check(case))
     return LintReport(tuple(problems), tuple(warnings))
 
 

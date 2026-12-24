@@ -164,11 +164,20 @@ vow draft lint my-agent         # validate vow.yaml, charter, gate and every cas
 vow draft lint my-agent -o json # [{file, line, field, message, fix}]
 ```
 
-Lint checks each file against its schema, then checks references between files: a case's `tests` must name promises in the charter, its `mocks` must name tools declared under `tools` in `vow.yaml`, and its `for_each` file must exist inside the project. Every problem gives the file, line, field and a fix, for example:
+Lint checks each file against its schema, then checks references between files: a case's `tests` must name promises in the charter, its `mocks` must name tools declared under `tools` in `vow.yaml`, and its `for_each` file must exist inside the project. That dataset is checked too: it needs `version` and a non-empty list of `rows`, each value being text, a number or true/false, and every row needs a value for each `{placeholder}` in the case's `input`. Every problem gives the file, line, field and a fix, for example:
 
 ```
 cases/search.yaml:3 [tests[1]]: unknown promise `no-card-in-repl` (not in charter.yaml)
   fix: Did you mean `no-card-in-reply`?
+```
+
+A dataset looks like this, used by a case with `for_each: data/cities.yaml` and `input: "Find me a flight to {city}."`:
+
+```yaml
+version: 1
+rows:
+  - city: Delhi
+  - city: Pune
 ```
 
 It reads files only: no network calls, and none of your code is imported or run unless you pass `--load-checks` (see "Your own checks" below). Exit 0 when clean, 3 on any error. A fresh `vow init` project lints clean.
