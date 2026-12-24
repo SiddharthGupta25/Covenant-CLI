@@ -180,6 +180,16 @@ rows:
   - city: Pune
 ```
 
+A dataset can also be a CSV file, such as a spreadsheet export: a `for_each` path ending in `.csv` (any letter case) is read as CSV, and every other path as YAML. With `for_each: data/flights.csv` and `input: "Find me a flight from {origin} to {city}."`, this file gives two runs:
+
+```csv
+origin,city
+Pune,Delhi
+Pune,Mumbai
+```
+
+The first row names the placeholders, and each later row is one run, in file order. Values are separated by commas; quote a value that contains a comma, a quote (written `""`) or a line break. Every value is text, so `007` stays `007`. Save the file as UTF-8 (with or without a byte order mark). Blank lines and rows with no values (such as `,,`) are skipped, and a CSV file has no `version`. Lint and `vow trial run` reject an empty file, a header with no data rows, an empty or repeated column name, a row with more or fewer values than the header, and a file that is not UTF-8.
+
 It reads files only: no network calls, and none of your code is imported or run unless you pass `--load-checks` (see "Your own checks" below). Exit 0 when clean, 3 on any error. A fresh `vow init` project lints clean.
 
 ## Declaring tools: `@tool` and mocks

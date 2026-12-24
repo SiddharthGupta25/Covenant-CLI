@@ -235,3 +235,22 @@ def test_trial_diff_table_ends_with_the_meaning_of_the_exit_code(
     _diff(root, "--quiet")
 
     assert line in capsys.readouterr().out
+
+
+def test_trial_diff_changed_csv_row_is_a_changed_case(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _write(tmp_path / "data" / "d.csv", "said\nok one\nok two\n")
+    _write(
+        tmp_path / "cases" / "rows.yaml",
+        "version: 1\nid: rows\ntests: [says-ok]\nfor_each: data/d.csv\ninput: '{said}'\n"
+        "mocks: {}\n",
+    )
+    root = _pinned(tmp_path)
+    _write(tmp_path / "data" / "d.csv", "said\nok one\nok three\n")
+    run(["trial", "run", str(root)])
+    capsys.readouterr()
+
+    assert _diff(root) == ExitCode.OK
+
+    assert "cases edited: rows" in capsys.readouterr().out

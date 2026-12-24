@@ -91,3 +91,19 @@ def test_expand_case_dataset_outside_project_is_rejected(tmp_path: Path) -> None
 
     with pytest.raises(ConfigError, match="outside the project"):
         expand_case(case, root)
+
+
+@pytest.mark.parametrize("name", ["d.csv", "d.CSV"])
+def test_expand_case_csv_dataset_makes_one_run_per_row(tmp_path: Path, name: str) -> None:
+    (tmp_path / "data").mkdir()
+    (tmp_path / "data" / name).write_text("origin,city\nPune,Delhi\nPune,007\n", encoding="utf-8")
+    case = _project(
+        tmp_path, _HEAD + f"for_each: data/{name}\ninput: 'From {{origin}} to {{city}}'\n"
+    )
+
+    runs = expand_case(case, tmp_path)
+
+    assert [(r.run_id, r.messages) for r in runs] == [
+        ("c--1", ("From Pune to Delhi",)),
+        ("c--2", ("From Pune to 007",)),
+    ]
