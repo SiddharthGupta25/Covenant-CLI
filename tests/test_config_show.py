@@ -207,3 +207,46 @@ def test_show_config_masks_api_key_without_redaction_rules(tmp_path: Path) -> No
 )
 def test_mask_secrets_never_leaves_part_of_a_secret(text: str) -> None:
     assert mask_secrets(text) == MASK
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        f"--api-key {FAKE}",
+        f'--password "{FAKE}"',
+        f'{{"api_key": "{FAKE}"}}',
+        f"{{'token':'{FAKE}'}}",
+        f"token = {FAKE}",
+        f"Authorization: Basic {FAKE}",
+        f"Authorization: token {FAKE}",
+    ],
+)
+def test_mask_secrets_hides_spaced_quoted_and_header_forms(text: str) -> None:
+    assert mask_secrets(text) == MASK
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "--max-tokens 500",
+        "--token env:MY_TOKEN",
+        "--token = env:MY_TOKEN",
+        '{"token": "env:MY_TOKEN"}',
+        "--secret-file",
+        "https://h.test:8080/a@b",
+        "https://h.test:8080?to=a@b",
+    ],
+)
+def test_mask_secrets_leaves_references_and_ports(text: str) -> None:
+    assert mask_secrets(text) == text
+
+
+def test_mask_secrets_flag_value_starting_with_one_dash_is_hidden() -> None:
+    assert mask_secrets(["--token", f"-{FAKE}"]) == ["--token", MASK]
+
+
+@pytest.mark.parametrize("password", [f"ab/{FAKE}", f"ab?{FAKE}", f"ab#{FAKE}"])
+def test_mask_secrets_url_password_with_delimiters(password: str) -> None:
+    masked = mask_secrets(f"postgres://u:{password}@h.test/db")
+
+    assert masked == f"postgres://u:{MASK}@h.test/db"

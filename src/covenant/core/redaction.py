@@ -16,15 +16,19 @@ from covenant.core.trace import MessageStep, ToolCallStep, Trace, TraceError
 from covenant.core.verdict import Verdict
 
 MASK = "[REDACTED]"
-# The password of `scheme://user:password@host`, greedy to the last `@` before the path.
-_URL_PASSWORD = re.compile(r"(://[^/?#\s:@]*:)[^/?#\s]*@")
+# The password of `scheme://user:password@host`, greedy to the last `@`, so it may hold
+# `/`, `?` or `#`. Digits followed by a path are a port: `https://h:80/a@b`.
+_URL_PASSWORD = re.compile(r"(://[^/?#\s:@]*:)(?!\d*(?:[/?#\s]|$))\S*@")
 
-_SECRET_NAME = r"(?:api[-_]?key|secret[-_]?key|access[-_]?key|token|secret|password|passwd|pwd)"
-# `--api-key=x`, `?token=x`, `API_KEY=x` or `X-Api-Key: x`. A colon needs a space after
-# it, so a `module:function` target is left alone. A secret reference is not a secret.
+_SECRET_NAME = (
+    r"(?:api[-_]?key|secret[-_]?key|access[-_]?key|token|secret|password|passwd|pwd|authorization)"
+)
+# `--api-key=x`, `--api-key x`, `?token=x`, `"api_key": "x"` or `Authorization: Basic x`.
+# A bare colon needs a space after it, so a `module:function` target is left alone.
+# A secret reference is not a secret.
 _NAMED_SECRET = re.compile(
-    rf"(?:{_SECRET_NAME}(?:=|:\s+)|[?&](?:key|sig|signature)=)"
-    r"""(?!["']?(?:env:|keyring:))[^\s&]""",
+    rf"""(?:{_SECRET_NAME}(?:\s*=|["']\s*:|:(?=\s)|\s)|[?&](?:key|sig|signature)=)"""
+    r"""\s*["']?(?!env:|keyring:)[^\s"'=:&]""",
     re.IGNORECASE,
 )
 _SECRET_FLAG = re.compile(rf"--?[\w-]*{_SECRET_NAME}", re.IGNORECASE)
@@ -60,7 +64,8 @@ def mask_secrets(value: Any) -> Any:
         after_flag = False
         for item in value:
             is_value = after_flag and isinstance(item, str)
-            is_value = is_value and not item.startswith(("-", "env:", "keyring:"))
+            # A secret may start with one dash; two dashes are the next flag.
+            is_value = is_value and not item.startswith(("--", "env:", "keyring:"))
             masked.append(MASK if is_value else mask_secrets(item))
             after_flag = isinstance(item, str) and _SECRET_FLAG.fullmatch(item) is not None
         return masked
